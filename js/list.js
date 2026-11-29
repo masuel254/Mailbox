@@ -932,34 +932,22 @@ const fmtMo = b => b >= 1073741824 ? (b / 1073741824).toFixed(2).replace('.', ',
 async function labelSize(labelId) {
   if (String(labelId).startsWith('F:')) { try { const f = await rapi('/free/size?' + new URLSearchParams({ folder: freeFolderOf(labelId) })); return f.count ? fmtMo(f.bytes) + ' · ' + f.count + ' mail' + (f.count > 1 ? 's' : '') : 'Vide'; } catch (e) { return 'Taille indisponible'; } }
   // Quota Gmail : pas de lecture mail par mail. Nombre exact via le libellé, taille estimée sur un échantillon, mémorisée 30 min.
-  const gmail = (async () => {
-    const lab = (await api('labels/' + encodeURIComponent(labelId))) || {};
-    let count = lab.messagesTotal || 0;
-    if (isBlockLabel(labelId)) { try { count += ((await api('labels/SPAM?fields=messagesTotal')) || {}).messagesTotal || 0; } catch (e) {} }
-    // Gmail met parfois du temps à recompter un dossier renommé ou déplacé : on vérifie au lieu de croire « 0 »
-    if (!count) { const r = (await api('messages?' + new URLSearchParams({ labelIds: labelId, maxResults: 100 }))) || {}; count = (r.messages || []).length; }
-    if (!count) return { count: 0, bytes: 0 };
-    let memo = null; try { memo = JSON.parse(localStorage.getItem('ml-size-' + labelId) || 'null'); } catch (e) {}
-    if (memo && memo.count === count && Date.now() - memo.at < 30 * 60000) return memo;
-    const r = (await api('messages?' + new URLSearchParams({ labelIds: labelId, maxResults: 25 }).toString())) || {};
-    const ids = (r.messages || []).map(m => m.id);
-    const sizes = (await pool(ids, 2, id => api('messages/' + id + '?format=minimal&fields=sizeEstimate').then(x => (x && x.sizeEstimate) || 0).catch(() => null))).filter(x => x != null);
-    const avg = sizes.length ? sizes.reduce((x, y) => x + y, 0) / sizes.length : 0;
-    const out = { count, bytes: Math.round(avg * count), approx: count > sizes.length, at: Date.now() };
-    try { localStorage.setItem('ml-size-' + labelId, JSON.stringify(out)); } catch (e) {}
-    return out;
-  })();
+  const gmail = labelSize.gmail(labelId);
   const fKey = labelId === 'TRASH' ? 'TRASH' : isBlockLabel(labelId) ? 'BLOCKED' : isMenageLabel(labelId) ? 'MENAGE' : null;
   const free = freeOn() && fKey ? rapi('/free/size?folder=' + fKey).catch(() => null) : Promise.resolve(null);
   try {
-    const [g, f] = await Promise.all([gmail.catch(() => null), free]);
-    if (!g && !f) return 'Taille indisponible';
+    // Gmail occupé (quota partagé avec l'analyse Ménage IA, réseau) : on réessaie une fois, puis on montre la dernière taille connue
+    const retry = () => new Promise(r => setTimeout(r, 4000)).then(() => labelSize.gmail(labelId)).catch(e => { labelSize.err = (e && e.message) || '?'; return null; });
+    let [g, f] = await Promise.all([gmail.catch(e => { labelSize.err = (e && e.message) || '?'; return null; }), free]);
+    if (!g) g = await retry();
+    if (!g) { try { const m = JSON.parse(localStorage.getItem('ml-size-' + labelId) || 'null'); if (m && m.count) g = Object.assign({ old: m.at }, m); } catch (e) {} }
+    if (!g && !f) return 'Taille indisponible (' + String(labelSize.err || '?').slice(0, 60) + ')';
     // Gmail n'a pas répondu : ne surtout pas afficher « Vide » sur la seule foi de Free
-    if (!g) return 'Taille Gmail indisponible pour l’instant' + (f && f.count ? ' · Free ' + f.count + ' mail' + (f.count > 1 ? 's' : '') : '');
+    if (!g) return 'Taille Gmail indisponible (' + String(labelSize.err || '?').slice(0, 60) + ')' + (f && f.count ? ' · Free ' + f.count + ' mail' + (f.count > 1 ? 's' : '') : '');
     const count = (g ? g.count : 0) + (f ? f.count : 0), bytes = (g ? g.bytes : 0) + (f ? f.bytes : 0);
     if (!count) return 'Vide';
     const parts = freeOn() && f ? ' (Gmail ' + (g ? g.count : '?') + ' · Free ' + f.count + ')' : '';
-    return (g && g.approx ? '≈ ' : '') + fmtMo(bytes) + ' · ' + count + ' mail' + (count > 1 ? 's' : '') + parts;
+    return (g && g.approx ? '≈ ' : '') + fmtMo(bytes) + ' · ' + count + ' mail' + (count > 1 ? 's' : '') + parts + (g && g.old ? ' · mesuré ' + fmtDate(g.old) : '');
   } catch (e) { return 'Taille indisponible'; }
 }
 
@@ -1045,3 +1033,21 @@ function emptyTrash() {
     } else toast(total ? total + ' mail' + (total > 1 ? 's' : '') + ' effacé' + (total > 1 ? 's' : '') + ' définitivement' : 'La corbeille était déjà vide');
   };
 }
+
+labelSize.gmail = async function (labelId) {
+    const lab = (await api('labels/' + encodeURIComponent(labelId))) || {};
+    let count = lab.messagesTotal || 0;
+    if (isBlockLabel(labelId)) { try { count += ((await api('labels/SPAM?fields=messagesTotal')) || {}).messagesTotal || 0; } catch (e) {} }
+    // Gmail met parfois du temps à recompter un dossier renommé ou déplacé : on vérifie au lieu de croire « 0 »
+    if (!count) { const r = (await api('messages?' + new URLSearchParams({ labelIds: labelId, maxResults: 100 }))) || {}; count = (r.messages || []).length; }
+    if (!count) return { count: 0, bytes: 0 };
+    let memo = null; try { memo = JSON.parse(localStorage.getItem('ml-size-' + labelId) || 'null'); } catch (e) {}
+    if (memo && memo.count === count && Date.now() - memo.at < 30 * 60000) return memo;
+    const r = (await api('messages?' + new URLSearchParams({ labelIds: labelId, maxResults: 25 }).toString())) || {};
+    const ids = (r.messages || []).map(m => m.id);
+    const sizes = (await pool(ids, 2, id => api('messages/' + id + '?format=minimal&fields=sizeEstimate').then(x => (x && x.sizeEstimate) || 0).catch(() => null))).filter(x => x != null);
+    const avg = sizes.length ? sizes.reduce((x, y) => x + y, 0) / sizes.length : 0;
+    const out = { count, bytes: Math.round(avg * count), approx: count > sizes.length, at: Date.now() };
+    try { localStorage.setItem('ml-size-' + labelId, JSON.stringify(out)); } catch (e) {}
+    return out;
+};
