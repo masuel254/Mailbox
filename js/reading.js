@@ -274,12 +274,16 @@ async function renderMenage() {
   const accSeg = () => freeOn() ? `<p class="fhint" style="margin:12px 0 4px">Boîtes à analyser</p><div class="home-seg mj-acc" style="grid-template-columns:1fr 1fr 1fr">${[['both', 'Les deux'], ['gmail', 'Gmail'], ['free', 'Free']].map(([k, t]) => `<a href="#" data-mjacc="${k}" class="${LS.get('mjAcc', 'both') === k ? 'on' : ''}">${t}</a>`).join('')}</div>` : '';
   const bindAcc = root => $$('[data-mjacc]', root).forEach(a => a.onclick = e => { e.preventDefault(); LS.set('mjAcc', a.dataset.mjacc); $$('[data-mjacc]', root).forEach(x => x.classList.toggle('on', x === a)); });
   const autoRow = () => `<label class="mj-auto card"><input type="checkbox" id="mj-auto" ${r.autoOn ? 'checked' : ''}><span><b>Analyse automatique chaque mois</b><small>La nuit, sur ton serveur. Tu reçois une notification s’il y a de nouvelles pubs à valider.</small></span></label>`;
-  const bindAuto = () => { const c = $('#mj-auto'); if (c) c.onchange = async () => { try { await rapi('/menage/auto', { method: 'POST', body: { on: c.checked, acc: freeOn() ? LS.get('mjAcc', 'both') : 'gmail' } }); toast(c.checked ? 'Analyse mensuelle activée' : 'Analyse mensuelle désactivée'); } catch (e) { c.checked = !c.checked; toast(e.message); } }; };
+  const pl = r.purgeLast;
+  const optRows = () => `<label class="mj-auto card"><input type="checkbox" id="mj-safe" ${r.safeOn !== false ? 'checked' : ''}><span><b>Ranger tout seul les mails sans risque</b><small>Lors de l’analyse du mois : vieux codes, paniers abandonnés, demandes d’avis et suivis de colis sont rangés sans attendre ta validation.</small></span></label>
+    <label class="mj-auto card"><input type="checkbox" id="mj-purge" ${r.purgeOn !== false ? 'checked' : ''}><span><b>Nettoyage de nuit des dossiers triés</b><small>« Ménage IA » part à la corbeille au bout de 60 jours ; la corbeille et les indésirables Free sont vidés au bout de 30 jours (Gmail le fait déjà tout seul).${pl && pl.at ? ' Dernier passage ' + esc(fmtDate(pl.at)) + ' : ' + fmt((pl.menage || 0) + (pl.trash || 0) + (pl.junk || 0)) + ' mails.' : ''}</small></span></label>`;
+  const bindOpts = () => ['safe', 'purge'].forEach(k => { const c = $('#mj-' + k); if (c) c.onchange = async () => { try { await rapi('/menage/opts', { method: 'POST', body: { [k]: c.checked } }); toast(c.checked ? 'Activé' : 'Désactivé'); } catch (e) { c.checked = !c.checked; toast(e.message); } }; });
+  const bindAuto = () => { bindOpts(); const c = $('#mj-auto'); if (c) c.onchange = async () => { try { await rapi('/menage/auto', { method: 'POST', body: { on: c.checked, acc: freeOn() ? LS.get('mjAcc', 'both') : 'gmail' } }); toast(c.checked ? 'Analyse mensuelle activée' : 'Analyse mensuelle désactivée'); } catch (e) { c.checked = !c.checked; toast(e.message); } }; };
   const startScan = async () => { LS.del('mjSel'); try { await rapi('/menage/start', { method: 'POST', body: { acc: freeOn() ? LS.get('mjAcc', 'both') : 'gmail' } }); } catch (e) { toast(e.message); } renderMenage(); };
   if (r.status !== 'done') {
     box.innerHTML = `<p class="fhint">L’IA lit l’en-tête de tous tes mails (expéditeur et objet, jamais le contenu), te propose les expéditeurs de pub, puis les mails devenus inutiles avec le temps (vieux codes de connexion, doublons, suivis de colis, accusés de réception…). Rien n’est supprimé : tu vérifies, puis les mails choisis partent dans le dossier « Ménage IA ».</p>
       ${r.status === 'error' ? `<p style="color:var(--danger)">Dernière analyse interrompue : ${esc(r.error || '')}</p>` : ''}${guards}${accSeg()}
-      <button class="btn primary" id="mj-go" style="width:100%;margin-top:12px">Lancer l’analyse</button><p class="fhint" style="text-align:center">${r.indexAt ? 'Ton index Gmail est prêt : l’analyse prend 1 à 3 minutes.' : 'La première fois, ton serveur lit les expéditeurs de toute ta boîte Gmail (environ 40 min pour 47 000 mails). Les analyses suivantes prennent 1 à 3 minutes.'}</p>${autoRow()}`;
+      <button class="btn primary" id="mj-go" style="width:100%;margin-top:12px">Lancer l’analyse</button><p class="fhint" style="text-align:center">${r.indexAt ? 'Ton index Gmail est prêt : l’analyse prend 1 à 3 minutes.' : 'La première fois, ton serveur lit les expéditeurs de toute ta boîte Gmail (environ 40 min pour 47 000 mails). Les analyses suivantes prennent 1 à 3 minutes.'}</p>${autoRow()}${optRows()}`;
     bindAuto();
     bindAcc(box);
     $('#mj-go').onclick = () => { $('#mj-go').disabled = true; startScan(); };
@@ -300,7 +304,7 @@ async function renderMenage() {
   }
   const groups = r.groups || [], types = groups.filter(g => g.type && !g.applied), vir = groups.filter(g => !g.type && g.v === 'virer' && !g.applied), kept = groups.filter(g => g.v !== 'virer'), done = groups.filter(g => g.applied);
   // Expéditeurs mixtes (pubs + commandes/factures) : décochés par défaut, leurs factures restent de toute façon
-  const sel = new Set(LS.get('mjSel', null) || types.map(g => g.key).concat(vir.filter(g => g.kept / (g.count + g.kept) < 0.2).map(g => g.key)));
+  const sel = new Set(LS.get('mjSel', null) || types.filter(g => !g.off).map(g => g.key).concat(vir.filter(g => g.kept / (g.count + g.kept) < 0.2).map(g => g.key)));
   const total = () => types.concat(vir).filter(g => sel.has(g.key)).reduce((a, g) => a + g.count, 0);
   // Tri par nature du mail : une ligne par type, avec quelques exemples
   const trow = g => `<label class="mj-row mj-type"><input type="checkbox" data-k="${esc(g.key)}" ${sel.has(g.key) ? 'checked' : ''}><span class="mj-nm"><b>${esc(g.name)}</b><small>${esc(g.why || '')}</small>${(g.subjects || []).length ? `<span class="mj-ex">${g.subjects.map(x => `<span>${esc(x)}</span>`).join('')}</span>` : ''}</span><span class="mj-n">${fmt(g.count)}</span></label>`;
@@ -320,7 +324,7 @@ async function renderMenage() {
       ${done.length ? `<p class="fhint">${fmt(r.applied)} mails déjà rangés dans « Ménage IA ».</p>` : ''}
       <div class="mj-foot">${vir.length || types.length ? `<button class="btn primary" id="mj-apply">Ranger ${fmt(total())} mails dans « Ménage IA »</button>` : ''}
         <div class="mj-2"><button class="btn" id="mj-open">Ouvrir le dossier</button><button class="btn danger" id="mj-empty">Vider le dossier</button></div>
-        <button class="btn" id="mj-again">Relancer une analyse</button></div>${autoRow()}
+        <button class="btn" id="mj-again">Relancer une analyse</button></div>${autoRow()}${optRows()}
       ${r.rulesN ? `<p class="fhint">Règles actives : les nouveaux mails de ${fmt(r.rulesN)} expéditeurs rangés partent directement dans « Ménage IA ».</p>` : ''}`;
     bindAuto();
     $$('[data-k]', box).forEach(c => c.onchange = () => { c.checked ? sel.add(c.dataset.k) : sel.delete(c.dataset.k); LS.set('mjSel', [...sel]); const b = $('#mj-apply'); if (b) b.textContent = 'Ranger ' + fmt(total()) + ' mails dans « Ménage IA »'; });
@@ -464,6 +468,20 @@ async function freeMoveSheet(id, folder, uid) {
   const dl = (dirs[0] || {}).delim || '/';
   l.innerHTML = `<div class="card fold" style="max-height:45vh;overflow:auto">${[{ path: 'INBOX', name: 'Réception' }].concat(dirs.filter(x => x.path !== folder && x.path !== BLOCK_LABEL).sort((a, b) => a.path.localeCompare(b.path, 'fr'))).map(x => `<button class="frow" style="width:100%;background:none;border:none;border-bottom:1px solid var(--line);text-align:left" data-to="${esc(x.path)}">${FOLD_ICON}<span class="nm">${esc(x.path === 'INBOX' ? 'Réception' : x.path.split(x.delim || '/').join(' › '))}</span></button>`).join('')}</div>`;
   $$('[data-to]', l).forEach(b => b.onclick = () => go(b.dataset.to));
+  // Tes dossiers Gmail (Maison › Chaudière…) : le mail Free y est copié, puis retiré de Free
+  if (settings.clientId && relayOn()) getLabels(true).then(labs => {
+    labs = (labs || []).filter(x => x.type === 'user' && x.name !== BLOCK_LABEL && x.name !== 'Ménage IA').sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+    if (!labs.length || !$('#fm-list')) return;
+    const box = document.createElement('div');
+    box.innerHTML = `<h2 class="sec" style="margin-top:12px"><span>Tes dossiers Gmail</span></h2>${labs.length > 10 ? '<label class="f" style="margin:0 0 6px"><input id="fg-find" type="search" placeholder="Chercher un dossier (ex. chaudière)" autocomplete="off"></label>' : ''}<div class="card fold" id="fg-rows" style="max-height:45vh;overflow:auto">${labs.map(x => { const p = x.name.split('/'); return `<button class="frow" data-gl="${esc(x.id)}" data-n="${esc(nrm(x.name))}" style="width:100%;background:none;border:none;border-bottom:1px solid var(--line);text-align:left;padding-left:${14 + (p.length - 1) * 22}px">${FOLD_ICON}<span class="nm">${p.length > 1 ? `<small style="display:block;color:var(--muted);font-size:.72rem">${esc(p.slice(0, -1).join(' › '))} ›</small>` : ''}${esc(p[p.length - 1])}</span></button>`; }).join('')}</div><p class="fhint">Le mail Free est copié dans Gmail, dans ce dossier, puis mis à la corbeille de Free.</p><h2 class="sec"><span>Dossiers Free</span></h2>`;
+    $('#fm-list').prepend(box);
+    const ff = $('#fg-find'); if (ff) ff.oninput = () => { const v = nrm(ff.value.trim()); $$('#fg-rows [data-gl]').forEach(r => { r.hidden = v && !r.dataset.n.includes(v); }); };
+    $$('[data-gl]', box).forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { await rapi('/free/togmail', { method: 'POST', body: { folder, uid, labelId: b.dataset.gl } }); closeSheet(); Object.values(state.lists).forEach(d => { d.items = d.items.filter(i => i.id !== id); }); toast('Classé dans Gmail › ' + labs.find(x => x.id === b.dataset.gl).name.split('/').join(' › ')); goBack(); }
+      catch (e) { b.disabled = false; toast(e.message); }
+    });
+  }).catch(() => {});
   if (fctx) suggestFolder(fctx, dirs.filter(x => x.path !== BLOCK_LABEL).map(x => ({ key: x.path, name: x.path.split(x.delim || '/').join('/') })), (key, why) => {
     const box = $('#lab-sug'); if (!box) return;
     box.innerHTML = `<div class="sug"><span>💡 <b>${esc(key.split(/[\/.]/).join(' › '))}</b><small>${esc(why)}</small></span><button class="btn primary" id="sug-go">Ranger ici</button></div>`;

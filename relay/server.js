@@ -971,7 +971,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.21.1';
+const RELAY_V = '4.22.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -1275,6 +1275,19 @@ const ADMIN_RE = /\.gouv\.fr$|impots|dgfip|caf\.fr|ameli|urssaf|ants\.|service-p
 const MJ_TYPES = [
   { k: 'codes', name: '🔑 Codes et liens de connexion', days: 7, why: 'plus de 7 jours, déjà utilisés',
     re: /\b(code|otp|pin)\b.{0,30}(v[ée]rif|connexion|s[ée]curit|confirm|unique|usage|acc[eè]s|validation|login|sign)|(v[ée]rification|verification|security|login|sign-?in|one[- ]time|confirmation|validation|acc[eè]s|connexion|s[ée]curit[ée]) code|votre code|your code|lien (de connexion|s[ée]curis)|secure link|magic link|sign[- ]?in link|login link|nouvelle connexion|new (sign-?in|login|device)|connexion depuis un nouvel|r[ée]initialis\w*.{0,20}mot de passe|password reset|reset (your )?password|mot de passe oubli|mot de passe (a [ée]t[ée] )?(modifi|chang)|password (was )?changed|\b2fa\b|double authentification|authentification|confirm(ez|er|e)? (votre|ton) (adresse|e-?mail|inscription|compte)|verify (your )?(email|account|identity)|v[ée]rifi(ez|e|er) (votre|ton) (adresse|e-?mail|compte|identit)|activ(ez|er|ation de) (votre |ton )?compte|activate your account/i },
+  { k: 'paniers', name: '🛒 Paniers abandonnés', days: 3, why: 'plus de 3 jours',
+    re: /panier|\bcart\b|vous avez oubli[ée]|tu as oubli[ée]|still thinking|toujours int[ée]ress[ée]|(vos|tes) articles? (vous|t.?) attend|left something behind|items? (are )?waiting/i },
+  { k: 'avis', name: '⭐ Demandes d’avis et enquêtes', days: 7, why: 'plus de 7 jours',
+    re: /donnez(-nous)? votre avis|votre avis (compte|nous int[ée]resse|sur)|ton avis|notez (votre|ta|nous|notre)|[ée]valuez|comment s.?est pass[ée]|how was your|rate (your|us)|leave a review|laissez(-nous)? un avis|enqu[êe]te de satisfaction|questionnaire|satisfaction survey|recommanderiez|êtes-vous satisfait|partagez votre exp[ée]rience/i },
+  { k: 'bienvenue', name: '👋 Bienvenue et inscriptions', days: 30, why: 'plus de 30 jours',
+    re: /^\s*bienvenue|bienvenue (chez|sur|dans|à)|welcome to|merci (pour|de) (votre|ton) inscription|thanks? (you )?for signing up|(votre|ton) compte (a [ée]t[ée]|est) cr[ée]{2}|inscription (confirm|valid|r[ée]ussie)|account (created|confirmed)/i },
+  { k: 'resumes', name: '🗞 Résumés et récaps automatiques', days: 14, why: 'plus de 14 jours',
+    from: /googlealerts|alerts-noreply|digest|recap/i,
+    re: /r[ée]cap(itulatif)? (de la |de ta |de votre |hebdo|mensuel|du mois|de l.?ann)|r[ée]sum[ée] (hebdo|de la semaine|quotidien|du jour|de votre)|weekly (digest|summary|recap|report)|daily digest|monthly (recap|summary)|(votre|ta) semaine (en|sur)|your week|alerte google|google alert|souvenirs? (du jour|de cette)|memories|il y a [0-9]+ ans? (aujourd|ce jour)|on this day/i },
+  { k: 'promos', name: '🏷 Promos des marques que tu gardes', days: 30, why: 'plus de 30 jours, promo terminée',
+    re: /black friday|cyber monday|french days|prime day|soldes|code promo|promo|-\s?[0-9]{1,2}\s?%|jusqu.?à [0-9]{1,2}\s?%|r[ée]duction|offre (sp[ée]ciale|exclusive|limit[ée]e|flash)|vente (priv[ée]e|flash)|derniers? jours?|derni[èe]re chance|last chance|livraison offerte|frais de port offerts|bon plan|[0-9]+ ?€ offerts|sale\b|% off/i },
+  { k: 'voyages', name: '✈️ Voyages passés (sans pièce jointe)', days: 90, off: true, why: 'plus de 3 mois ; décoché par défaut, à vérifier',
+    re: /(votre|ton) (s[ée]jour|voyage|vol|trajet|r[ée]servation|location) (approche|commence|est demain|dans [0-9]|arrive)|enregistrement en ligne|check-?in (is )?(open|ouvert)|carte d.?embarquement|pr[ée]parez (votre|ton) (s[ée]jour|voyage|d[ée]part)|bon voyage|votre voyage avec|your (trip|stay|flight) (is|starts)|it.?s almost time/i },
   { k: 'social', name: '💬 Notifications d’applis et réseaux', days: 14, why: 'plus de 14 jours',
     from: /linkedin|facebook|facebookmail|instagram|twitter|x\.com|strava|pinterest|tiktok|youtube|reddit|quora|meetup|nextdoor|snapchat|threads\.net|tripadvisor|garmin|polar|discord|slack|duolingo/i,
     re: /a comment[ée]|commented|a aim[ée]|liked your|vous a mentionn|mentioned you|new follower|nouvel? abonn[ée]|a consult[ée] votre profil|viewed your profile|apparu dans .* recherches|appeared in .* searches|invitation à (se connecter|rejoindre)|wants to connect|anniversaire de travail|work anniversary|souhaitez.? .* anniversaire|a publi[ée]|posted|nouveaux? messages? non lus|unread messages?|a partag[ée]|shared a/i },
@@ -1290,10 +1303,13 @@ const MJ_TYPES = [
 ];
 // Doublons : seulement les envois automatiques (une personne ou une entreprise qui t'écrit réutilise souvent le même objet)
 const AUTO_RE = /no-?reply|ne-?pas-?r[ée]pondre|nepasrepondre|donotreply|do-not-reply|notification|notify|alert|mailer|automat|robot|bounce/i;
+// Non lus depuis plus de 6 mois, venant d'un envoi automatique : jamais ouvert, ne le sera plus
+const MJ_UNREAD = { k: 'nonlus', name: '📭 Jamais ouverts depuis plus de 6 mois', days: 180, why: 'envois automatiques non lus depuis 6 mois' };
+const MJ_SAFE = ['t:codes', 't:paniers', 't:avis', 't:colis'];
 const MJ_DUP = { k: 'doublons', name: '♻️ Mails en double', why: 'envois automatiques identiques : le plus récent est gardé' };
 const MJ_NEWS = { k: 'vieux', name: '📰 Lettres d’info de plus de 6 mois', days: 180, why: 'expéditeurs gardés, mais lettres d’info anciennes' };
 // Type d'un mail jetable par son âge (null : pas concerné, ou trop récent)
-function mjType(subject, email, date, unsub) {
+function mjType(subject, email, date, unsub, unread) {
   subject = String(subject || ''); email = String(email || '').toLowerCase();
   const age = date ? (Date.now() - date) / 864e5 : 0;
   for (const t of MJ_TYPES) {
@@ -1304,6 +1320,7 @@ function mjType(subject, email, date, unsub) {
     const days = t.adminDays && ADMIN_RE.test(email) ? t.adminDays : t.days;
     return age >= days ? t.k : null;
   }
+  if (unread && age >= MJ_UNREAD.days && (unsub || AUTO_RE.test(email)) && !KEEP_RE.test(subject) && !TRANS_RE.test(subject) && !ADMIN_RE.test(email)) return 'nonlus';
   return null;
 }
 const normSubj = s => String(s || '').toLowerCase().replace(/^((re|tr|fw|fwd)\s*:\s*)+/i, '').replace(/\s+/g, ' ').trim();
@@ -1312,7 +1329,7 @@ const hAddr = v => { v = String(v || '').trim(); const m = /^\s*"?([^"<]*?)"?\s*
 let MJ = { status: 'idle' };
 try { MJ = JSON.parse(dec(fs.readFileSync(MENAGE_FILE, 'utf8'))); if (MJ.status === 'running') MJ.status = 'idle'; } catch (e) {}
 const mjSave = () => { try { fs.writeFileSync(MENAGE_FILE, enc(JSON.stringify(MJ))); } catch (e) { log('ménage IA : sauvegarde', e.message); } };
-const mjPublic = () => { const o = Object.assign({}, MJ); delete o.refs; if (o.status === 'running' && gPaused()) o.waitUntil = gBackoff.until; o.autoOn = !!S.mjAuto; o.indexAt = (sxLoad(), SX.at) || 0; o.rulesN = (S.mjSenders || []).length; if (mjApply) o.applying = mjApply; return o; };
+const mjPublic = () => { const o = Object.assign({}, MJ); delete o.refs; if (o.status === 'running' && gPaused()) o.waitUntil = gBackoff.until; o.autoOn = !!S.mjAuto; o.purgeOn = S.mjPurge !== false; o.safeOn = S.mjAutoSafe !== false; o.purgeLast = S.purgeLast || null; o.indexAt = (sxLoad(), SX.at) || 0; o.rulesN = (S.mjSenders || []).length; if (mjApply) o.applying = mjApply; return o; };
 async function gWait() { while (gPaused()) await pause(5000); }
 // Appel Gmail qui patiente pendant les pauses imposées par Google au lieu d'abandonner (jusqu'à 6 essais)
 async function gTry(p) {
@@ -1411,11 +1428,16 @@ async function menageScan(acc, opts) {
   const groups = new Map();
   const tgroups = new Map(), dupSeen = new Map();
   // un mail classé par type ; renvoie true s'il a été pris
-  const typed = (name, email, subject, unsub, ref, date) => {
-    const k = mjType(subject, email, date, unsub);
-    if (!k) return false;
-    const T = MJ_TYPES.find(x => x.k === k) || (k === 'vieux' ? MJ_NEWS : MJ_DUP);
-    let g = tgroups.get(k); if (!g) { g = { key: 't:' + k, type: true, name: T.name, why: T.why, emails: new Set(), count: 0, kept: 0, subjects: [], unsub: false, g: [], f: {} }; tgroups.set(k, g); }
+  // promos et jamais-ouverts : seulement chez les expéditeurs que l'IA garde (les pubs partent déjà avec leur expéditeur,
+  // et doivent rester groupées par expéditeur pour créer la règle Gmail) ; décidé après l'avis de l'IA
+  let lastLate = null;
+  const LATE = ['promos', 'nonlus'];
+  const typed = (name, email, subject, unsub, ref, date, unread) => {
+    const k = mjType(subject, email, date, unsub, unread);
+    lastLate = LATE.includes(k) ? k : null;
+    if (!k || lastLate) return false;
+    const T = MJ_TYPES.find(x => x.k === k) || (k === 'vieux' ? MJ_NEWS : k === 'nonlus' ? MJ_UNREAD : MJ_DUP);
+    let g = tgroups.get(k); if (!g) { g = { key: 't:' + k, type: true, off: !!T.off, name: T.name, why: T.why, emails: new Set(), count: 0, kept: 0, subjects: [], unsub: false, g: [], f: {} }; tgroups.set(k, g); }
     g.count++;
     if (g.subjects.length < 5 && subject && !g.subjects.some(x => x.startsWith(String(subject).slice(0, 40)))) g.subjects.push(String(subject).slice(0, 70) + ' · ' + (name || email).slice(0, 24));
     if (ref.g) g.g.push(ref.g); else (g.f[ref.folder] = g.f[ref.folder] || []).push(ref.uid);
@@ -1425,13 +1447,14 @@ async function menageScan(acc, opts) {
   const later = [];
   const BASEQ_G = '-in:sent -in:drafts -in:trash -in:spam -in:chats -is:starred -has:attachment -label:"' + MENAGE + '" -label:"' + BLOCK_LABEL + '" -subject:(facture OR invoice OR contrat OR devis OR relevé OR impôts OR attestation OR remboursement OR sinistre OR ordonnance OR échéancier)';
   const keyOf = (name, email) => { const n = normName(name); return n && n.length >= 3 && !n.includes('@') ? 'n:' + n : 'e:' + email; };
-  const add = (name, email, subject, unsub, ref, date) => {
+  const add = (name, email, subject, unsub, ref, date, unread, late) => {
     email = String(email || '').toLowerCase(); if (!email) return;
     const k = keyOf(name, email);
     let g = groups.get(k); if (!g) { g = { key: k, name: name || email, emails: new Set(), count: 0, kept: 0, subjects: [], unsub: false, g: [], f: {} }; groups.set(k, g); }
     g.emails.add(email);
     if (KEEP_RE.test(subject || '') || (TRANS_RE.test(subject || '') && (!date || Date.now() - date < TRANS_DAYS * 864e5))) { g.kept++; MJ.excluded++; return; }
-    g.count++; if (unsub) g.unsub = true;
+    g.count++; if (unsub) g.unsub = true; if (unread) g.unread = (g.unread || 0) + 1;
+    if (late) { g.late = g.late || {}; (g.late[late] = g.late[late] || []).push({ ref, subject }); }
     if (unsub && date && Date.now() - date > MJ_NEWS.days * 864e5) (g.old = g.old || []).push(ref);
     if (g.subjects.length < 6 && subject && !g.subjects.includes(subject)) g.subjects.push(String(subject).slice(0, 90));
     if (ref.g) g.g.push(ref.g); else (g.f[ref.folder] = g.f[ref.folder] || []).push(ref.uid);
@@ -1453,13 +1476,16 @@ async function menageScan(acc, opts) {
       // plus large que la liste « pub » : les avis « facture disponible », codes… sont triés par type ci-dessous
       const elig = await gListAll('-in:sent -in:drafts -in:trash -in:spam -in:chats -is:starred -has:attachment -label:"' + MENAGE + '" -label:"' + BLOCK_LABEL + '"');
       const pubOk = new Set((await gListAll(BASEQ_G)).map(m => m.id));
+      MJ.phase = 'Gmail : mails jamais ouverts';
+      const unreadG = new Set((await gListAll('is:unread -in:sent -in:trash -in:spam -in:drafts')).map(m => m.id));
       MJ.gAll = Object.keys(SX.m).length; MJ.scanned = MJ.gAll + MJ.f.done; MJ.excluded += Math.max(0, MJ.gAll - elig.length);
       for (const { id, threadId } of elig) {
         const x = SX.m[id]; if (!x) continue;
         if (sentThreads.has(threadId) || sentTo.has(x[1])) { MJ.excluded++; continue; }
-        if (typed(x[0], x[1], x[2], !!x[4], { g: id }, x[3])) continue;
+        const un = unreadG.has(id);
+        if (typed(x[0], x[1], x[2], !!x[4], { g: id }, x[3], un)) continue;
         if (!pubOk.has(id)) { MJ.excluded++; continue; }
-        later.push([x[0], x[1], x[2], !!x[4], { g: id }, x[3]]);
+        later.push([x[0], x[1], x[2], !!x[4], { g: id }, x[3], un, lastLate]);
       }
     } else if (S.gmail) fillSent();
     if (useF) {
@@ -1478,8 +1504,8 @@ async function menageScan(acc, opts) {
               const f = addr(m.envelope.from), fl = m.flags || new Set();
               const att = JSON.stringify(m.bodyStructure || {}).match(/"disposition":"attachment"|"type":"application\/pdf"|"type":"image\//i);
               if (fl.has('\\Flagged') || fl.has('\\Answered') || att || sentTo.has(String(f.email).toLowerCase())) { MJ.excluded++; continue; }
-              const a = [f.name, f.email, m.envelope.subject, /list-unsubscribe/i.test(String(m.headers || '')), { folder: b.path, uid: m.uid }, m.envelope.date ? new Date(m.envelope.date).getTime() : 0];
-              if (!typed(...a)) later.push(a);
+              const a = [f.name, f.email, m.envelope.subject, /list-unsubscribe/i.test(String(m.headers || '')), { folder: b.path, uid: m.uid }, m.envelope.date ? new Date(m.envelope.date).getTime() : 0, !fl.has('\\Seen')];
+              if (!typed(...a)) later.push(a.concat(lastLate));
             }
           } catch (e) { log('ménage IA ' + b.path, e.message); } finally { if (lock) lock.release(); }
         }
@@ -1513,6 +1539,22 @@ async function menageScan(acc, opts) {
       }
       MJ.phase = 'L’IA examine ' + cands.length + ' expéditeurs (' + Math.min(i + 25, cands.length) + ')';
     }
+    // Expéditeurs automatiques que tu n'ouvres presque jamais (90 % de non lus) : proposés même si l'IA les gardait
+    for (const g of cands) {
+      const v = verdict.get(g.key); if (v && v.v === 'virer') continue;
+      const auto = g.unsub || [...g.emails].some(e => AUTO_RE.test(e));
+      if (auto && g.count >= 5 && (g.unread || 0) / g.count >= 0.9 && ![...g.emails].some(e => ADMIN_RE.test(e))) verdict.set(g.key, { v: 'virer', why: 'jamais ouverts (' + Math.round(100 * g.unread / g.count) + ' % non lus)' });
+    }
+    for (const g of cands) {
+      const v = verdict.get(g.key); if ((v && v.v === 'virer') || !g.late) continue;
+      for (const k of LATE) for (const o of (g.late[k] || [])) {
+        const T = k === 'nonlus' ? MJ_UNREAD : MJ_TYPES.find(x => x.k === k);
+        let t = tgroups.get(k); if (!t) { t = { key: 't:' + k, type: true, name: T.name, why: T.why, emails: new Set(), count: 0, kept: 0, subjects: [], unsub: false, g: [], f: {} }; tgroups.set(k, t); }
+        t.count++; if (t.subjects.length < 5 && !t.subjects.some(x => x.startsWith(String(o.subject).slice(0, 40)))) t.subjects.push(String(o.subject).slice(0, 70) + ' · ' + g.name.slice(0, 24));
+        if (o.ref.g) t.g.push(o.ref.g); else (t.f[o.ref.folder] = t.f[o.ref.folder] || []).push(o.ref.uid);
+        if (g.old) g.old = g.old.filter(x => x !== o.ref);
+      }
+    }
     // Lettres d'info de plus de 6 mois chez les expéditeurs que l'IA garde (banque, assurance…)
     const news = { key: 't:' + MJ_NEWS.k, type: true, name: MJ_NEWS.name, why: MJ_NEWS.why, emails: new Set(), count: 0, kept: 0, subjects: [], unsub: false, g: [], f: {} };
     for (const g of cands) {
@@ -1523,15 +1565,21 @@ async function menageScan(acc, opts) {
     }
     if (news.count) tgroups.set(MJ_NEWS.k, news);
     MJ.refs = {};
-    const order = ['codes', 'doublons', 'colis', 'ar', 'social', 'rappels', 'dispo', 'vieux'];
+    const order = ['codes', 'paniers', 'avis', 'doublons', 'colis', 'nonlus', 'promos', 'resumes', 'bienvenue', 'ar', 'social', 'rappels', 'dispo', 'vieux', 'voyages'];
     const tg = [...tgroups.values()].sort((a, b) => order.indexOf(a.key.slice(2)) - order.indexOf(b.key.slice(2))).map(g => { MJ.refs[g.key] = { g: g.g, f: g.f };
-      return { key: g.key, type: true, name: g.name, emails: [], count: g.count, kept: 0, unsub: false, subjects: g.subjects, v: 'virer', why: g.why, gCount: g.g.length, fCount: Object.values(g.f).reduce((a, x) => a + x.length, 0) }; });
+      return { key: g.key, type: true, off: !!g.off, name: g.name, emails: [], count: g.count, kept: 0, unsub: false, subjects: g.subjects, v: 'virer', why: g.why, gCount: g.g.length, fCount: Object.values(g.f).reduce((a, x) => a + x.length, 0) }; });
     MJ.groups = tg.concat(cands.map(g => { const v = verdict.get(g.key) || { v: 'garder', why: 'non examiné' }; MJ.refs[g.key] = { g: g.g, f: g.f };
       return { key: g.key, name: g.name, emails: [...g.emails].slice(0, 8), count: g.count, kept: g.kept, unsub: g.unsub, subjects: g.subjects.slice(0, 3), v: v.v, why: v.why, gCount: g.g.length, fCount: Object.values(g.f).reduce((a, x) => a + x.length, 0) }; }));
     MJ.status = 'done'; MJ.end = Date.now(); MJ.phase = 'Terminé';
-    const vir = MJ.groups.filter(g => g.v === 'virer'), n = vir.reduce((a, g) => a + g.count, 0), nt = tg.reduce((a, g) => a + g.count, 0);
+    // Analyse du mois : les types sans risque (codes, paniers, avis, colis) sont rangés tout de suite, sans attendre la validation
+    let autoN = 0;
+    if (opts.auto && S.mjAutoSafe !== false) {
+      const keys = MJ.groups.filter(g => MJ_SAFE.includes(g.key) && g.count).map(g => g.key);
+      if (keys.length) { try { const o = await menageApply(keys); autoN = o.gmail + o.free; } catch (e) { log('Ménage IA : rangement automatique', e.message); } }
+    }
+    const vir = MJ.groups.filter(g => g.v === 'virer' && !g.applied), n = vir.reduce((a, g) => a + g.count, 0), nt = tg.filter(g => !g.applied).reduce((a, g) => a + g.count, 0);
     log('Ménage IA : ' + MJ.scanned + ' mails lus, ' + n + ' proposés au ménage');
-    if (S.subs.length && (!opts.auto || n)) push({ title: '✦ Ménage IA ' + (opts.auto ? 'du mois' : 'terminé'), body: n.toLocaleString('fr-FR') + ' mails proposés au ménage (' + nt.toLocaleString('fr-FR') + ' par type : codes, doublons, colis…). Ouvre l’appli pour valider.', url: C.appUrl + '#/menage', tag: 'mailbox-menage', badge: total() }).catch(() => {});
+    if (S.subs.length && (!opts.auto || n || autoN)) push({ title: '✦ Ménage IA ' + (opts.auto ? 'du mois' : 'terminé'), body: (autoN ? autoN.toLocaleString('fr-FR') + ' mails sans risque rangés tout seuls (codes, paniers, avis, colis). ' : '') + n.toLocaleString('fr-FR') + ' mails proposés au ménage (' + nt.toLocaleString('fr-FR') + ' par type : codes, doublons, colis…). Ouvre l’appli pour valider.', url: C.appUrl + '#/menage', tag: 'mailbox-menage', badge: total() }).catch(() => {});
   } catch (e) { MJ.status = 'error'; MJ.error = e.message; log('Ménage IA', e.message); }
   mjSave();
 }
@@ -1558,6 +1606,7 @@ function menageNightly() {
   const h = +new Date().toLocaleString('fr-FR', { timeZone: (S.prefs && S.prefs.tz) || 'Europe/Paris', hour: '2-digit', hour12: false }).slice(0, 2);
   if (h < 3 || h >= 5 || MJ.status === 'running' || sxBusy) return;
   if (S.mjAuto && S.ai && Date.now() - (S.mjAutoAt || 0) > 28 * 864e5) { S.mjAutoAt = Date.now(); save(); log('Ménage IA : analyse mensuelle automatique'); menageScan(S.mjAutoAcc || 'both', { auto: true }); return; }
+  menagePurge().catch(e => log('Nettoyage de nuit', e.message));
   sxLoad();
   if (S.gmail && SX.at && Date.now() - SX.at > 20 * 3600e3) sxSync().catch(e => log('index Gmail (nuit)', e.message));
 }
@@ -1595,6 +1644,54 @@ async function menageApply(keys) {
   MJ.applied = (MJ.applied || 0) + out.gmail + out.free; mjSave();
   log('Ménage IA : ' + (out.gmail + out.free) + ' mails rangés dans « ' + MENAGE + ' »');
   poll().catch(() => {});
+  return out;
+}
+/* Nettoyage de nuit des dossiers déjà triés (une fois par jour) :
+   Ménage IA → corbeille après 60 jours ; corbeille et indésirables Free → suppression définitive après 30 jours.
+   L'âge compte à partir du jour où le relais voit le mail dans le dossier (pas la date du mail), mémorisé dans purge.json. */
+const PURGE_FILE = path.join(C.dataDir, 'purge.json');
+let purgeBusy = false;
+async function menagePurge(force) {
+  if (purgeBusy || S.mjPurge === false) return null;
+  if (!force && Date.now() - (S.purgeAt || 0) < 20 * 3600e3) return null;
+  purgeBusy = true; S.purgeAt = Date.now(); save();
+  let P = {}; try { P = JSON.parse(fs.readFileSync(PURGE_FILE, 'utf8')); } catch (e) {}
+  const now = Date.now(), out = { menage: 0, trash: 0, junk: 0 };
+  // met à jour « vu pour la première fois » et renvoie ce qui dépasse le délai
+  const age = (bucket, keys, days) => { const old = P[bucket] || {}, cur = {}; const due = [];
+    keys.forEach(k => { cur[k] = old[k] || now; if (now - cur[k] > days * 864e5) due.push(k); }); P[bucket] = cur; return due; };
+  try {
+    if (S.gmail) {
+      const lab = (((await gTry('labels')) || {}).labels || []).find(l => l.name === MENAGE);
+      if (lab) {
+        const ids = []; let page = null;
+        do { const r = (await gTry('messages?' + new URLSearchParams(Object.assign({ labelIds: lab.id, maxResults: 500 }, page ? { pageToken: page } : {})))) || {}; (r.messages || []).forEach(m => ids.push(m.id)); page = r.nextPageToken; } while (page);
+        const due = age('gm', ids, 60);
+        for (let i = 0; i < due.length; i += 1000) { await gTry0(() => gapi('messages/batchModify', { method: 'POST', body: { ids: due.slice(i, i + 1000), addLabelIds: ['TRASH'], removeLabelIds: [lab.id] } })); out.menage += Math.min(1000, due.length - i); }
+      }
+    }
+    if (S.free) await withImap(async client => {
+      const fo = await folders(client);
+      const run = async (box, bucket, days, act) => {
+        if (!box) return 0; let lock = null;
+        try {
+          lock = await client.getMailboxLock(box);
+          if (!client.mailbox.exists) { P[bucket] = {}; return 0; }
+          const uv = String(client.mailbox.uidValidity || '');
+          const uids = (await client.search({ all: true }, { uid: true })) || [];
+          const due = age(bucket, uids.map(u => uv + ':' + u), days).map(k => +k.split(':')[1]);
+          for (let i = 0; i < due.length; i += 500) { const part = due.slice(i, i + 500); if (act === 'trash') await client.messageMove(part, fo.trash, { uid: true }); else await client.messageDelete(part, { uid: true }); }
+          return due.length;
+        } catch (e) { log('Nettoyage ' + box, e.message); return 0; } finally { if (lock) lock.release(); }
+      };
+      out.menage += await run(await menagePath(client), 'fm', 60, 'trash');
+      out.trash += await run(fo.trash, 'ft', 30, 'delete');
+      out.junk += await run(fo.junk, 'fj', 30, 'delete');
+    });
+    fs.writeFileSync(PURGE_FILE, JSON.stringify(P));
+    if (out.menage + out.trash + out.junk) log('Nettoyage de nuit : ' + out.menage + ' Ménage IA → corbeille, ' + out.trash + ' corbeille Free et ' + out.junk + ' indésirables Free supprimés');
+  } catch (e) { log('Nettoyage de nuit', e.message); } finally { purgeBusy = false; }
+  S.purgeLast = Object.assign({ at: now }, out); save();
   return out;
 }
 async function menageEmpty() {
@@ -1845,6 +1942,24 @@ const routes = {
   'GET /free/message': async q => freeMessage(q.get('folder') || 'INBOX', +q.get('uid')),
   'GET /free/attachment': async q => freeAttachment(q.get('folder') || 'INBOX', +q.get('uid'), +q.get('idx')),
   'POST /free/flags': async (q, b) => freeFlags(b.folder || 'INBOX', b.uids || [], b.seen, b.flagged),
+  // Classer un mail Free dans un dossier Gmail : copié dans Gmail avec ce libellé, puis retiré de Free (corbeille Free)
+  'POST /free/togmail': async (q, b) => {
+    if (!S.gmail) throw Object.assign(new Error('Gmail non relié au relais'), { code: 400 });
+    const uid = +b.uid, folder = String(b.folder || 'INBOX'), labelId = String(b.labelId || '');
+    if (!uid || !labelId) throw Object.assign(new Error('Mail ou dossier manquant'), { code: 400 });
+    return withImap(async client => {
+      const fo = await folders(client); const lock = await client.getMailboxLock(folder);
+      try {
+        let src = null, seen = true;
+        for await (const m of client.fetch([uid], { source: true, flags: true }, { uid: true })) { src = m.source; seen = m.flags.has('\\Seen'); }
+        if (!src) throw Object.assign(new Error('Mail introuvable dans Free'), { code: 404 });
+        const r = await gImport(src);
+        await gapi('messages/' + r.id + '/modify', { method: 'POST', body: { addLabelIds: [labelId].concat(seen ? [] : ['UNREAD']), removeLabelIds: ['INBOX'] } });
+        if (fo.trash && folder !== fo.trash) await client.messageMove([uid], fo.trash, { uid: true });
+        return { ok: true, id: r.id, threadId: r.threadId };
+      } finally { lock.release(); }
+    });
+  },
   'POST /free/move': async (q, b) => {
     const r = await freeMove(b.folder || 'INBOX', b.uids || [], b.to);
     // un mail remis en réception (annulation) n'est pas un nouveau mail : pas de notification
@@ -2041,6 +2156,8 @@ const routes = {
     g.v = b.v === 'virer' ? 'virer' : 'garder'; g.why = g.v === 'virer' ? 'à virer (ton choix)' : 'gardé (ton choix)'; mjSave();
     return { ok: true, key: g.key, v: g.v };
   },
+  'POST /menage/opts': async (q, b) => { if ('purge' in b) S.mjPurge = !!b.purge; if ('safe' in b) S.mjAutoSafe = !!b.safe; save(); return { purge: S.mjPurge !== false, safe: S.mjAutoSafe !== false }; },
+  'POST /menage/purge': async () => menagePurge(true),
   'POST /menage/auto': async (q, b) => { S.mjAuto = !!b.on; if (b.acc) S.mjAutoAcc = String(b.acc); if (S.mjAuto && !S.mjAutoAt) S.mjAutoAt = Date.now(); save(); return { auto: S.mjAuto }; },
   'POST /menage/start': async (q, b) => { if (!S.ai) throw Object.assign(new Error('Assistant IA non configuré (Réglages)'), { code: 400 }); if (MJ.status !== 'running') menageScan(b && b.acc); await pause(300); return mjPublic(); },
   // Rangement en tâche de fond : l'appli suit l'avancement, rien n'est perdu si le téléphone se met en veille
