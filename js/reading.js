@@ -448,7 +448,7 @@ async function suggestFolder(ctx, folders, show) {
   };
 }
 async function freeMoveSheet(id, folder, uid) {
-  openSheet(`<span class="grip"></span><h2>Classer dans…</h2><div id="lab-sug"></div><div id="fm-list"><div class="loading">Chargement…</div></div>
+  openSheet(`<span class="grip"></span><h2>Classer dans…</h2><div id="fm-list"><div class="loading">Chargement…</div></div><div id="lab-sug"></div>
     <label class="switch">Toujours ranger les mails de cet expéditeur dans le dossier choisi<input type="checkbox" id="fm-rule"></label>
     <label class="f">Ou nouveau dossier<input id="fm-new" autocomplete="off" placeholder="ex. Factures 2026"></label>
     <button class="btn primary" id="fm-create">Créer et classer</button>`);
@@ -463,13 +463,16 @@ async function freeMoveSheet(id, folder, uid) {
     } catch (e) { toast(e.message); }
   };
   let dirs = [];
+  // dossiers Gmail chargés en même temps, pour que la liste ne bouge pas sous le doigt
+  const gl = settings.clientId && relayOn() ? getLabels(true).catch(() => []) : Promise.resolve([]);
   try { dirs = (await rapi('/free/folders?tree=1')).folders || []; } catch (e) { toast('Free : ' + e.message); }
+  const glabs = await gl;
   const l = $('#fm-list'); if (!l) return;
   const dl = (dirs[0] || {}).delim || '/';
   l.innerHTML = `<div class="card fold" style="max-height:45vh;overflow:auto">${[{ path: 'INBOX', name: 'Réception' }].concat(dirs.filter(x => x.path !== folder && x.path !== BLOCK_LABEL).sort((a, b) => a.path.localeCompare(b.path, 'fr'))).map(x => `<button class="frow" style="width:100%;background:none;border:none;border-bottom:1px solid var(--line);text-align:left" data-to="${esc(x.path)}">${FOLD_ICON}<span class="nm">${esc(x.path === 'INBOX' ? 'Réception' : x.path.split(x.delim || '/').join(' › '))}</span></button>`).join('')}</div>`;
   $$('[data-to]', l).forEach(b => b.onclick = () => go(b.dataset.to));
   // Tes dossiers Gmail (Maison › Chaudière…) : le mail Free y est copié, puis retiré de Free
-  if (settings.clientId && relayOn()) getLabels(true).then(labs => {
+  Promise.resolve(glabs).then(labs => {
     labs = (labs || []).filter(x => x.type === 'user' && x.name !== BLOCK_LABEL && x.name !== 'Ménage IA').sort((a, b) => a.name.localeCompare(b.name, 'fr'));
     if (!labs.length || !$('#fm-list')) return;
     const box = document.createElement('div');

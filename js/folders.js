@@ -8,9 +8,9 @@ async function labelSheet(threadId, current) {
   // Tes dossiers tels que tu les as rangés : « Maison › Chaudière », sous-dossiers en retrait sous leur parent
   const rows = [{ id: 'INBOX', name: 'Boîte de réception', c: 'var(--gmail)', d: 0, leaf: 'Boîte de réception' }].concat(labels.map(l => { const p = l.name.split('/'); return { id: l.id, name: l.name, c: labelColor(l), d: p.length - 1, leaf: p[p.length - 1], par: p.slice(0, -1).join(' › ') }; }));
   openSheet(`<span class="grip"></span><h2>Classer dans…</h2>
-    <div id="lab-sug"></div>
     ${rows.length > 10 ? '<label class="f" style="margin:0 0 6px"><span class="sr">Chercher un dossier</span><input id="lab-find" type="search" placeholder="Chercher un dossier (ex. chaudière)" autocomplete="off"></label>' : ''}
     <div id="lab-rows">${rows.map(r => `<label class="check" data-n="${esc(nrm(r.name))}" style="padding-left:${r.d * 22}px"><input type="checkbox" value="${esc(r.id)}" ${current.has(r.id) ? 'checked' : ''}><span class="sw" style="--c:${esc(r.c)}"></span><span>${r.d ? `<small style="display:block;color:var(--muted);font-size:.75rem">${esc(r.par)} ›</small>` : ''}${esc(r.leaf)}</span></label>`).join('')}</div>
+    <div id="lab-sug"></div>
     <p style="margin:6px 0;color:var(--muted);font-size:.8rem">Ce sont tes dossiers Gmail : le classement apparaît aussi dans Gmail. Pour un sous-dossier, écris par exemple « Maison/Chaudière ».</p>
     <form id="newlab" style="display:flex;gap:8px;margin-top:6px"><label class="f" style="flex:1"><span class="sr">Nouveau libellé</span><input id="newlab-name" placeholder="Nouveau libellé"></label><button class="btn" type="submit">Créer</button></form>
     ${state.thread && state.thread.id === threadId ? `<label class="switch" style="margin-top:6px">Toujours ranger les mails de cet expéditeur dans le dossier coché<input type="checkbox" id="lab-rule"></label>` : ''}
@@ -20,8 +20,9 @@ async function labelSheet(threadId, current) {
   if (ctx) suggestFolder(ctx, labels.map(l => ({ key: l.id, name: l.name })), (key, why) => {
     const box = $('#lab-sug'); if (!box) return;
     const l = labels.find(x => x.id === key); if (!l) return;
-    box.innerHTML = `<div class="sug"><span>💡 <b>${esc(l.name.split('/').join(' › '))}</b><small>${esc(why)}</small></span><button class="btn primary" id="sug-go">Ranger ici</button></div>`;
-    $('#sug-go').onclick = async () => { closeSheet(); try { await api('threads/' + threadId + '/modify', { method: 'POST', body: { addLabelIds: [key], removeLabelIds: ['INBOX'] } }); patchCached(threadId, () => null); toast('Rangé dans ' + l.name.split('/').pop()); badgeNow(0); goBack(); } catch (e) { if (e.message !== 'auth') toast(e.message); } };
+    box.innerHTML = `<div class="sug"><span>💡 <b>${esc(l.name.split('/').join(' › '))}</b><small>${esc(why)}</small></span><button class="btn" id="sug-go">Cocher</button></div>`;
+    // la suggestion coche seulement le dossier : rien ne bouge avant « Valider » (plus de rangement par erreur)
+    $('#sug-go').onclick = () => { const c = $$('#lab-rows input[type=checkbox]').find(x => x.value === key); if (!c) return; c.checked = true; const ib = $$('#lab-rows input[type=checkbox]').find(x => x.value === 'INBOX'); if (ib) ib.checked = false; c.closest('.check').scrollIntoView({ block: 'center' }); toast('« ' + l.name.split('/').pop() + ' » coché : touche Valider'); };
   });
   $('#newlab').onsubmit = async e => {
     e.preventDefault();
