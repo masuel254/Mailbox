@@ -28,6 +28,13 @@ async def main():
         await pg.screenshot(path='/tmp/flag2.png')
         await pg.goto(furl); await pg.wait_for_timeout(2000); await pg.click('#t-flag'); await pg.wait_for_timeout(1200)
         check(not await pg.evaluate("document.querySelector('#t-flag').classList.contains('on')"), 'Free : drapeau retiré')
+        # mail envoyé (dossier Envoyés) marqué d'un drapeau : il doit aussi être dans Suivis
+        await pg.goto('http://localhost:8765/#/free/Sent/1'); await pg.wait_for_timeout(2000)
+        await pg.click('#t-flag'); await pg.wait_for_timeout(1200)
+        await pg.evaluate("Object.keys(state.lists).forEach(k => delete state.lists[k]); Object.keys(localStorage).filter(k => /STARRED|list/i.test(k)).forEach(k => localStorage.removeItem(k))")
+        await pg.goto('http://localhost:8765/#/list/STARRED'); await pg.wait_for_timeout(3500)
+        fl = await pg.evaluate("(state.lists[state.current] || {items: []}).items.filter(i => i.acc === 'free').map(i => i.folder + '/' + i.uid)")
+        check('Sent/1' in fl, 'Free : mail envoyé avec drapeau dans Suivis ' + str(fl))
         await pg.goto('http://localhost:8765/#/list/INBOX'); await pg.wait_for_timeout(2500)
         gid = await pg.evaluate("state.lists[state.current].items.find(i => i.acc !== 'free').id")
         await pg.goto('http://localhost:8765/#/thread/' + gid); await pg.wait_for_timeout(2000)

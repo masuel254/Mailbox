@@ -251,9 +251,9 @@ function headerText(src, name) {
 const addr = a => (a && a[0]) ? { name: a[0].name || a[0].address || '', email: (a[0].address || '').toLowerCase() } : { name: '', email: '' };
 const addrList = a => (a || []).map(x => (x.name ? `"${x.name.replace(/"/g, '')}" <${x.address}>` : x.address)).join(', ');
 async function freeList(folderKey, unread, before, limit) {
+  if (folderKey === 'FLAGGED') return freeFlagged();
   return withImap(async client => {
-    // « Suivis » : mails de la réception marqués d'un drapeau
-    const flaggedOnly = folderKey === 'FLAGGED';
+    const flaggedOnly = false;
     const folder = flaggedOnly ? 'INBOX' : await resolveFolder(client, folderKey);
     const lock = await client.getMailboxLock(folder);
     try {
@@ -274,6 +274,29 @@ async function freeList(folderKey, unread, before, limit) {
       return { folder, items, more: total > uids.length };
     } finally { lock.release(); }
   });
+}
+// « Suivis » : mails marqués d'un drapeau, dans la réception ET dans les envoyés (un mail envoyé qu'on veut suivre)
+async function freeFlagged() {
+  const out = [];
+  for (const key of ['INBOX', 'SENT']) {
+    const r = await withImap(async client => {
+      const folder = key === 'INBOX' ? 'INBOX' : await resolveFolder(client, key);
+      if (!folder) return [];
+      const lock = await client.getMailboxLock(folder);
+      try {
+        const uids = ((await client.search({ flagged: true }, { uid: true })) || []).sort((a, b) => b - a).slice(0, 100);
+        const items = [];
+        if (uids.length) for await (const m of client.fetch(uids, { envelope: true, flags: true, internalDate: true, bodyStructure: true, source: { start: 0, maxLength: 6000 } }, { uid: true })) {
+          let snippet = ''; try { const p = await simpleParser(m.source); snippet = snip(p.text); } catch (e) {}
+          items.push({ uid: m.uid, folder, subject: m.envelope.subject || '(sans objet)', from: addr(m.envelope.from), to: (m.envelope.to || []).map(x => x.name || x.address).join(', '), date: +new Date(m.internalDate || m.envelope.date), seen: m.flags.has('\\Seen'), flagged: true, snippet, att: hasAtt(m.bodyStructure) });
+        }
+        return items;
+      } finally { lock.release(); }
+    }).catch(() => []);
+    out.push(...r);
+  }
+  out.sort((a, b) => b.date - a.date);
+  return { folder: 'FLAGGED', items: out, more: false };
 }
 async function freeSearch(q, limit, deep) {
   const crit = {}; const words = []; const alts = []; let anyOf = false;
@@ -948,7 +971,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.21.0';
+const RELAY_V = '4.21.1';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
