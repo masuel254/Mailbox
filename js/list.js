@@ -40,7 +40,7 @@ async function renderList(key, q) {
     })()}</div>
     ${contactQ ? `<div class="ai-note"><b>👤 ${esc(contactQ)}</b><span>Tous vos mails, dans les deux sens, Gmail et Free.</span>${settings.ai && relayOn() ? `<button class="btn" id="hist-go" style="margin-top:4px">${ICON.spark}Retracer l’historique</button>` : ''}</div><div id="hist-out"></div>` : ''}
     ${isSearch && state.aiNote && state.aiNote.q === q ? `<div class="ai-note"><b>✦ ${esc(state.aiNote.resume || 'Recherche de l’assistant')}</b><span>« ${esc(state.aiNote.ask)} » → <code>${esc(q)}</code></span><span class="ai-links"><a href="#/smart/${encodeURIComponent(state.aiNote.ask)}">✦ Pas trouvé ? Recherche par le sens</a><a href="#/search/${encodeURIComponent(state.aiNote.ask)}" id="ai-raw">Mots exacts</a></span></div>` : ''}
-    ${isFolderView(key) || key === 'TRASH' ? `<div class="banner"><span style="display:flex;flex-direction:column;gap:2px"><span>${key === 'TRASH' ? 'Corbeille' + (freeOn() ? ' Gmail + Free' : '') : title === BLOCK_LABEL ? 'Expéditeurs bloqués et spam' : 'Dossier « ' + esc(title) + ' »'}</span><b id="lab-size" style="color:var(--accent)">Calcul de la taille…</b></span><button class="btn danger" id="btn-empty">${ICON.trash}${key === 'TRASH' ? 'Vider' : 'Tout supprimer'}</button></div>` : ''}
+    ${isFolderView(key) || key === 'TRASH' ? `<div class="banner"><span style="display:flex;flex-direction:column;gap:2px"><span>${key === 'TRASH' ? 'Corbeille' + (freeOn() ? ' Gmail + Free' : '') : title === BLOCK_LABEL ? 'Expéditeurs bloqués et spam' : 'Dossier « ' + esc(title) + ' »'}</span><b id="lab-size" style="color:var(--accent)">Calcul de la taille…</b>${!sys && !String(key).startsWith('F:') && title !== BLOCK_LABEL && title !== 'Ménage IA' && key !== 'TRASH' ? '<button class="linkish" id="btn-ren" style="align-self:flex-start;padding:4px 0">✏️ Renommer le dossier</button>' : ''}</span><button class="btn danger" id="btn-empty">${ICON.trash}${key === 'TRASH' ? 'Vider' : 'Tout supprimer'}</button></div>` : ''}
     <div id="subdirs"></div>
     <div id="list"><div class="loading">Chargement…</div></div>`;
   // Sous-dossiers du dossier ouvert : un dossier « thème » ne contient souvent rien lui-même, ses mails sont dans ses sous-dossiers
@@ -70,6 +70,23 @@ async function renderList(key, q) {
   state.listCtx = { key, q, cacheKey, plain };
   // Vue « Suivis » ouverte par le drapeau : toucher Tous / Gmail / Free ramène à la réception (avec ce compte)
   $$('.accounts button[data-acc]').forEach(b => b.onclick = () => { settings.acc = b.dataset.acc; saveSettings(); if (key === 'STARRED') { location.hash = '#/list/INBOX'; return; } renderList(key, q); });
+  // Renommer un dossier Gmail (ses sous-dossiers suivent) : « Administratif/GRDF » → « Administratif/EDF-GRDF »
+  const br = $('#btn-ren'); if (br) br.onclick = () => {
+    const parts = title.split('/'), leaf = parts.pop(), par = parts.join('/');
+    openSheet(`<span class="grip"></span><h2>Renommer le dossier</h2>${par ? `<p class="fhint" style="margin:0">Dans ${esc(par.split('/').join(' › '))}</p>` : ''}
+      <label class="f">Nouveau nom<input id="ren-name" value="${esc(leaf)}" autocomplete="off"></label>
+      <p class="fhint" style="margin:0">Les mails restent dedans ; le nouveau nom apparaît aussi dans Gmail.</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn" data-close>Annuler</button><button class="btn primary" id="ren-ok">Renommer</button></div>`);
+    const inp = $('#ren-name'); setTimeout(() => { inp.focus(); inp.select(); }, 100);
+    $('#ren-ok').onclick = async () => {
+      const nn = inp.value.trim().replace(/\s*\/\s*/g, '/'); if (!nn || nn === leaf) { closeSheet(); return; }
+      const to = (par ? par + '/' : '') + nn;
+      if ((await getLabels()).some(x => x.name.toLowerCase() === to.toLowerCase())) { toast('Un dossier « ' + nn + ' » existe déjà ici'); return; }
+      $('#ren-ok').disabled = true;
+      try { await gMove(title, to); closeSheet(); state.folders = null; LS.del('foldersCache'); Object.keys(state.lists).forEach(k => delete state.lists[k]); toast('Renommé en « ' + nn + ' »'); renderList(key, q); }
+      catch (e) { $('#ren-ok').disabled = false; toast(e.message); }
+    };
+  };
   const be = $('#btn-empty'); if (be) { be.onclick = () => key === 'TRASH' ? emptyTrash() : emptyLabel(key, title); new Promise(r => setTimeout(r, 2500)).then(() => labelSize(key)).then(t => { const el = $('#lab-size'); if (!el) return; if (t === 'Vide' && kids.length) { el.textContent = 'Tes mails sont dans ses ' + kids.length + ' sous-dossier' + (kids.length > 1 ? 's' : '') + ', ci-dessous'; be.hidden = true; } else el.textContent = t; if (t === 'Vide' && $$('#list a.item').length) { delete state.lists[cacheKey]; loadList(key, q, cacheKey, plain, true); } }); }
   bindListGestures($('#list'));
   let cached = state.lists[cacheKey];
