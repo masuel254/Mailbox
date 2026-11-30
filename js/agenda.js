@@ -237,6 +237,8 @@ function evTimes(e) {
 }
 async function renderAgenda() {
   const v = $('#view');
+  // rappels à jour, et la pastille des rappels déjà tombés s'efface quand on ouvre l'agenda
+  if (relayOn()) evRemLoad().then(r => { if (r && r.pending) rapi('/evrem/seen', { method: 'POST', body: {} }).catch(() => {}); });
   const hq = new URLSearchParams(location.hash.split('?')[1] || '');
   const mode = LS.get('agMode', 'week');
   state.agDay = state.agDay || startOfDay(new Date());
@@ -332,6 +334,7 @@ async function renderAgenda() {
     const it = items.find(i => i.kind === 'tt' && i.x.id === b.dataset.tt); if (!it) return; const x = it.x;
     openSheet(`<span class="grip"></span><h2>${esc(x.title)}</h2><p class="fhint" style="margin:0"><span class="tt-tag">TimeTree</span> ${esc(x.cal)}</p>
       <div class="ct-info"><div>📅 ${esc(it.s.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}${it.allDay ? ' · journée entière' : ' · ' + hhmm(it.s) + (it.e > it.s ? ' – ' + hhmm(it.e) : '')}</div>${x.location ? `<div>${locChip(x.location)}</div>` : ''}${x.note ? `<div>📝 ${noteLinks(x.note)}</div>` : ''}</div>
+      ${evRemOf('tt:' + x.uuid) ? `<p class="fhint" style="margin:0">🔔 Rappel ${esc(((EV_REMS.find(r => r[0] === evRemOf('tt:' + x.uuid)) || [0, ''])[1]).replace('Oui, ', ''))}</p>` : ''}
       ${x.location || mapLinkIn(x.note) ? '' : '<button class="btn" id="tt-loc" style="width:100%">📍 Ajouter un lieu ou un lien Google Maps</button>'}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn primary" id="tt-edit">✏️ Modifier</button><button class="btn" id="tt-copy">Copier vers Google</button></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn danger" id="tt-del">🗑 Supprimer</button><button class="btn" data-close>Fermer</button></div>`);
@@ -529,8 +532,19 @@ function openMap(l) { const a = document.createElement('a'); a.href = mapUrl(l);
 const defaultStart = d => { const x = new Date(d); const n = new Date(); if (dayKey(x) === dayKey(n)) { x.setHours(n.getHours() + 1, 0, 0, 0); } else x.setHours(9, 0, 0, 0); return x; };
 const toInputDate = d => dayKey(d), toInputTime = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 // ev : événement Google existant, ou brouillon { title, start (Date), end, allDay, location, note }
+const EV_REMS = [[0, 'Non'], [10, 'Oui, 10 min avant'], [30, 'Oui, 30 min avant'], [60, 'Oui, 1 h avant'], [120, 'Oui, 2 h avant'], [1440, 'Oui, la veille'], [2880, 'Oui, 2 jours avant'], [10080, 'Oui, 1 semaine avant']];
+/* Rappels choisis dans l'appli, gardés par le relais (clé : « g:<id> » Google, « tt:<uuid> » TimeTree) */
+function evRemOf(key) { const l = LS.get('evrem', { items: [] }).items || []; const x = l.find(i => i.key === key); return x ? x.mins : null; }
+async function evRemLoad() { if (!relayOn()) return; try { const r = await rapi('/evrem'); LS.set('evrem', { at: Date.now(), items: r.items || [] }); return r; } catch (e) { return null; } }
+async function evRemSet(key, mins, start, allDay, title, loc) {
+  if (!relayOn() || !key) return;
+  await rapi('/evrem', { method: 'POST', body: { key, mins, start, allDay, title, loc } });
+  const c = LS.get('evrem', { items: [] }); c.items = (c.items || []).filter(i => i.key !== key); if (mins) c.items.push({ key, mins }); LS.set('evrem', c);
+}
 function eventSheet(ev, onDone) {
   const tt = ev.ttEdit || null, isNew = !ev.id && !tt, ttRec = !!(tt && tt.recurring);
+  const remKey0 = tt ? 'tt:' + tt.uuid : ev.id ? 'g:' + ev.id : null;
+  const remCur = remKey0 && evRemOf(remKey0) !== null ? evRemOf(remKey0) : isNew ? LS.get('evRemDef', 0) : 0;
   let s, e, allDay;
   if (isNew || tt) { s = ev.start || defaultStart(new Date()); e = ev.end || new Date(s.getTime() + 3600000); allDay = !!ev.allDay; }
   else { const t = evTimes(ev); s = t.s; e = t.allDay ? addDays(t.e, -1) : t.e; allDay = t.allDay; }
@@ -541,6 +555,7 @@ function eventSheet(ev, onDone) {
     <div class="ev-grid" ${ttRec ? 'style="display:none"' : ''}><label class="f">Date<input type="date" id="ev-d" value="${toInputDate(s)}"></label><label class="f ev-tm">Début<input type="time" id="ev-s" value="${toInputTime(s)}"></label><label class="f ev-tm">Fin<input type="time" id="ev-e" value="${toInputTime(e)}"></label></div>
     <label class="f">Lieu ou lien Google Maps<input id="ev-loc" autocomplete="off" value="${esc(ev.location || mapLinkIn(ev.note || ev.description || ''))}" placeholder="Adresse ou lien Google Maps"></label>
     <div class="ev-locbar"><button type="button" class="linkish" id="ev-gm">🔎 Chercher dans Google Maps</button><button type="button" class="linkish" id="ev-paste">📋 Coller le lien</button><button type="button" class="linkish" id="ev-map">🗺 Voir</button></div>
+    <label class="f">🔔 Rappel sur l’iPhone (notification + pastille)<select id="ev-nrem">${EV_REMS.map(([k, n]) => `<option value="${k}" ${String(k) === String(remCur) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <p class="fhint" id="ev-gm-tip" hidden style="margin:-4px 2px 0">Dans Google Maps : touche le lieu › Partager › Copier le lien, puis reviens ici et touche « Coller le lien ».</p>
     <label class="f">Note<input id="ev-note" autocomplete="off" value="${esc(isNew || tt ? ev.note || '' : String(ev.description || '').replace(/<[^>]+>/g, ' '))}"></label>
     ${isNew && state.ttCals && state.ttCals.length ? `<label class="f">Enregistrer dans<select id="ev-dest"><option value="g">Google Agenda</option>${state.ttCals.map(c => `<option value="t:${esc(c.id)}">TimeTree · ${esc(c.name)}</option><option value="b:${esc(c.id)}">Google + TimeTree · ${esc(c.name)}</option>`).join('')}</select></label>` : ''}
@@ -553,10 +568,9 @@ function eventSheet(ev, onDone) {
       const rem = ov === undefined ? 'd' : ov === null ? 'n' : String(ov.minutes);
       const inst = !!ev.recurringEventId;
       const guests = (ev.attendees || []).filter(a => !a.self).map(a => a.email).join(', ');
-      return `<details class="ev-more" id="ev-more" ${rep || rem !== 'd' || guests ? 'open' : ''}><summary>Répétition, rappel, invités</summary>
+      return `<details class="ev-more" id="ev-more" ${rep || guests ? 'open' : ''}><summary>Répétition, invités</summary>
         ${inst ? '<p class="fhint" style="margin:0">Événement qui se répète : la modification ne touche que ce jour-là.</p>' : `<label class="f">Répéter<select id="ev-rep">${[['', 'Non'], ['DAILY', 'Chaque jour'], ['WEEKLY', 'Chaque semaine'], ['W2', 'Toutes les 2 semaines'], ['MONTHLY', 'Chaque mois'], ['YEARLY', 'Chaque année']].map(([k, n]) => `<option value="${k}" ${k === rep ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <label class="f" id="ev-until-l" ${rep ? '' : 'hidden'}>Jusqu’au (facultatif)<input type="date" id="ev-until" value="${(() => { const u = (rr.match(/UNTIL=(\d{8})/) || [])[1]; return u ? u.slice(0, 4) + '-' + u.slice(4, 6) + '-' + u.slice(6, 8) : ''; })()}"></label>`}
-        <label class="f">Rappel<select id="ev-rem">${[['d', 'Par défaut de l’agenda'], ['n', 'Aucun'], ['10', '10 min avant'], ['30', '30 min avant'], ['60', '1 h avant'], ['1440', 'La veille'], ['2880', '2 jours avant']].map(([k, n]) => `<option value="${k}" ${k === rem ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <label class="f">Invités (ils reçoivent l’invitation)<input id="ev-guests" type="text" inputmode="email" autocomplete="off" value="${esc(guests)}" placeholder="adresse@exemple.fr, …"></label>
       </details>`; })()}
     ${ev.mailUrl ? `<p class="fhint" style="margin:0">Lié au mail « ${esc(ev.mailSubject || '')} »</p>` : ''}
@@ -595,37 +609,44 @@ function eventSheet(ev, onDone) {
     if ($('#ev-more')) {
       const rp = $('#ev-rep');
       if (rp) { if (rp.value) { const u = $('#ev-until').value; body.recurrence = ['RRULE:FREQ=' + (rp.value === 'W2' ? 'WEEKLY;INTERVAL=2' : rp.value) + (u ? ';UNTIL=' + u.replace(/-/g, '') + 'T235959Z' : '')]; } else if (!isNew && ev.recurrence) body.recurrence = []; }
-      const rm = $('#ev-rem').value; body.reminders = rm === 'd' ? { useDefault: true } : { useDefault: false, overrides: rm === 'n' ? [] : [{ method: 'popup', minutes: +rm }] };
+      // le rappel choisi vaut aussi pour Google Agenda ; « Non » laisse le rappel habituel de Google
+      const nr = +$('#ev-nrem').value; if (nr) body.reminders = { useDefault: false, overrides: [{ method: 'popup', minutes: Math.min(nr, 40320) }] }; else if (isNew) body.reminders = { useDefault: true };
       const gs = splitAddrs($('#ev-guests').value).map(a => parseAddr(a).email.toLowerCase()).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
       const before = (ev.attendees || []).filter(a => !a.self).map(a => a.email.toLowerCase()).sort().join(',');
       if (gs.length || before) { body.attendees = gs.map(email => Object.assign({ email }, ((ev.attendees || []).find(a => a.email.toLowerCase() === email) || {}))); const self = (ev.attendees || []).find(a => a.self); if (self) body.attendees.push(self); invite = gs.sort().join(',') !== before; }
     }
     const b = $('#ev-ok'); b.disabled = true; b.textContent = 'Enregistrement…';
+    const nrem = +$('#ev-nrem').value; if (isNew) LS.set('evRemDef', nrem);
+    const sAt = all ? new Date(d + 'T00:00').getTime() : Date.parse(start.dateTime);
+    const remDone = (key, warn) => { if (!key || (!nrem && evRemOf(key) === null)) return Promise.resolve(); return evRemSet(key, nrem, sAt, all, title, body.location).then(() => { if (nrem && warn) toast(warn + ' · rappel ' + EV_REMS.find(x => x[0] === nrem)[1].replace('Oui, ', '')); }).catch(e => toast('Rappel non enregistré : ' + e.message)); };
     const dest = ($('#ev-dest') || {}).value || 'g', ttCal = dest.includes(':') ? dest.split(':')[1] : null;
     try {
       if (tt) {
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
         const r = await rapi('/timetree/update', { method: 'POST', body: Object.assign({ cal: tt.calId, uuid: tt.uuid, title, location: body.location, note },
           all ? { allDay: true, date: d, endDate: dEnd } : { allDay: false, start: Date.parse(start.dateTime), end: Date.parse(end.dateTime), tz }) });
-        state.agCache = null; closeSheet(); toast(r.recurring ? 'Série modifiée dans TimeTree' : 'Modifié dans TimeTree'); if (onDone) onDone(); return;
+        state.agCache = null; closeSheet(); toast(r.recurring ? 'Série modifiée dans TimeTree' : 'Modifié dans TimeTree'); await remDone('tt:' + tt.uuid, 'Modifié'); if (onDone) onDone(); return;
       }
       if (ttCal) {
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
         const r = await rapi('/timetree/event', { method: 'POST', body: all ? { cal: ttCal, title, allDay: true, date: d, endDate: d, location: body.location, note } : { cal: ttCal, title, allDay: false, start: Date.parse(start.dateTime), end: Date.parse(end.dateTime), tz, location: body.location, note } });
-        if (dest.startsWith('t:')) { state.agCache = null; closeSheet(); toast('Ajouté dans TimeTree · ' + r.cal); if (onDone) onDone(); return; }
+        if (r.uuid) await remDone('tt:' + r.uuid);
+        if (dest.startsWith('t:')) { state.agCache = null; closeSheet(); toast('Ajouté dans TimeTree · ' + r.cal + (nrem ? ' · rappel ' + EV_REMS.find(x => x[0] === nrem)[1].replace('Oui, ', '') : '')); if (onDone) onDone(); return; }
       }
       const su = invite || (body.attendees && body.attendees.length) ? '?sendUpdates=all' : '';
-      if (isNew) await gx('https://www.googleapis.com/calendar/v3/calendars/primary/events' + su, { method: 'POST', body });
-      else await gx('https://www.googleapis.com/calendar/v3/calendars/primary/events/' + encodeURIComponent(ev.id) + su, { method: 'PATCH', body });
+      let gev;
+      if (isNew) gev = await gx('https://www.googleapis.com/calendar/v3/calendars/primary/events' + su, { method: 'POST', body });
+      else gev = await gx('https://www.googleapis.com/calendar/v3/calendars/primary/events/' + encodeURIComponent(ev.id) + su, { method: 'PATCH', body });
+      await remDone('g:' + ((gev && gev.id) || ev.id));
       if (invite) toast('Invitation envoyée');
       state.agCache = null; closeSheet();
-      toast('Ajouté à ton agenda · ' + new Date(all ? d + 'T00:00' : start.dateTime).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }));
+      toast((isNew ? 'Ajouté à ton agenda · ' : 'Modifié · ') + new Date(all ? d + 'T00:00' : start.dateTime).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + (nrem ? ' · rappel ' + EV_REMS.find(x => x[0] === nrem)[1].replace('Oui, ', '') : ''));
       if (onDone) onDone();
     } catch (er) { b.disabled = false; b.textContent = 'Enregistrer'; if (er.message === 'auth') return; if (er.kind) { closeSheet(); openSheet('<span class="grip"></span>' + googleHelp(er, 'Agenda') + '<button class="btn" data-close>Fermer</button>'); bindHelp(); } else toast('Échec : ' + er.message); }
   };
   const del = $('#ev-del'); if (del) del.onclick = async () => {
     if (!confirm('Supprimer « ' + (ev.summary || 'cet événement') + ' » de ton agenda ?')) return;
-    try { await gx('https://www.googleapis.com/calendar/v3/calendars/primary/events/' + encodeURIComponent(ev.id), { method: 'DELETE' }); state.agCache = null; closeSheet(); toast('Événement supprimé'); if (onDone) onDone(); }
+    try { await gx('https://www.googleapis.com/calendar/v3/calendars/primary/events/' + encodeURIComponent(ev.id), { method: 'DELETE' }); if (evRemOf('g:' + ev.id) !== null) evRemSet('g:' + ev.id, 0).catch(() => {}); state.agCache = null; closeSheet(); toast('Événement supprimé'); if (onDone) onDone(); }
     catch (er) { if (er.message !== 'auth') toast('Échec : ' + er.message); }
   };
 }

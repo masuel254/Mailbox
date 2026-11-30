@@ -799,7 +799,8 @@ async function push(payload) {
   await Promise.all(S.subs.map(s => webpush.sendNotification(s, JSON.stringify(payload), { TTL: 6 * 3600, urgency: 'normal' }).catch(e => { if (e.statusCode === 404 || e.statusCode === 410) dead.push(s.endpoint); else log('push', e.statusCode || e.message); })));
   if (dead.length) { S.subs = S.subs.filter(s => !dead.includes(s.endpoint)); save(); }
 }
-const total = () => (S.badge.gmail || 0) + (S.badge.free || 0);
+// pastille de l'icône : mails non lus + rappels d'agenda pas encore vus
+const total = () => (S.badge.gmail || 0) + (S.badge.free || 0) + (S.evRemPending || 0);
 function localHour(tz) { try { const p = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: tz }).formatToParts(new Date()).find(x => x.type === 'hour'); return parseInt(p.value, 10) % 24; } catch (e) { return new Date().getHours(); } }
 function isQuiet() {
   const p = S.prefs || {};
@@ -971,7 +972,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.22.0';
+const RELAY_V = '4.23.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -1748,6 +1749,19 @@ async function bdTick() {
 async function checkTimers() {
   try { await bdTick(); } catch (e) { log('anniversaires', e.message); }
   const now = Date.now();
+  // Rappels d'événements de l'agenda : notification + pastille sur l'icône, à l'heure choisie (même en heures calmes)
+  let rch = false;
+  for (const x of (S.evRem || []).filter(x => !x.done && x.at <= now)) {
+    x.done = true; rch = true;
+    if (now - x.at > 3 * 3600e3 || !S.subs.length) continue;
+    S.evRemPending = (S.evRemPending || 0) + 1;
+    const hh = new Date(x.start).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: (S.prefs || {}).tz || 'Europe/Paris' });
+    const wait = x.start - now, lbl = x.allDay ? 'aujourd’hui' : wait > 20 * 3600e3 ? new Date(x.start).toLocaleDateString('fr-FR', { weekday: 'long', timeZone: (S.prefs || {}).tz || 'Europe/Paris' }) + ' à ' + hh : wait > 0 ? 'à ' + hh + ' (dans ' + (wait >= 3600e3 ? Math.round(wait / 3600e3) + ' h' : Math.max(1, Math.round(wait / 60000)) + ' min') + ')' : 'maintenant (' + hh + ')';
+    try { await push({ title: '📅 ' + x.title, body: lbl.charAt(0).toUpperCase() + lbl.slice(1) + (x.loc && !/^https?:/i.test(x.loc) ? ' · ' + x.loc : ''), tag: 'mailbox-ev-' + x.key, url: C.appUrl + '#/agenda', badge: total() }); }
+    catch (e) { log('rappel agenda', e.message); }
+  }
+  if ((S.evRem || []).some(x => x.done && now - x.start > 864e5)) { S.evRem = S.evRem.filter(x => !(x.done && now - x.start > 864e5)); rch = true; }
+  if (rch) save();
   for (const it of (S.scheduled || []).filter(x => x.at <= now && !x.failed)) {
     try { await sendScheduled(it); S.scheduled = S.scheduled.filter(x => x.id !== it.id); save(); }
     catch (e) { it.tries = (it.tries || 0) + 1; log('envoi programmé', e.message); if (it.tries >= 5) { it.failed = e.message; if (S.subs.length) await push({ title: '⚠️ Envoi programmé échoué', body: it.subject + ' : ' + e.message, url: C.appUrl + '#/scheduled', tag: 'mailbox-sched-' + it.id, badge: total() }).catch(() => {}); } save(); }
@@ -1837,6 +1851,7 @@ const routes = {
     const ev = ((S.ttCache || {}).events || []).find(e => e.id === b.uuid && String(e.calId) === String(b.cal));
     if (!ev) throw Object.assign(new Error('Événement TimeTree introuvable, actualise l’agenda'), { code: 404 });
     await ttDelete(ev.calId, ev.id);
+    S.evRem = (S.evRem || []).filter(x => x.key !== 'tt:' + ev.id);
     S.ttCache.events = S.ttCache.events.filter(e => e !== ev); save();
     log('TimeTree : événement « ' + ev.title + ' » supprimé de ' + ev.cal);
     setTimeout(() => ttSync().catch(() => {}), 1500);
@@ -2068,6 +2083,20 @@ const routes = {
   'POST /schedule/cancel': async (q, b) => { S.scheduled = (S.scheduled || []).filter(x => x.id !== b.id); try { fs.unlinkSync(path.join(SCHED_DIR, String(b.id).replace(/[^a-f0-9]/g, ''))); } catch (e) {} save(); return { ok: true }; },
   'POST /schedule/now': async (q, b) => { const it = (S.scheduled || []).find(x => x.id === b.id); if (!it) throw Object.assign(new Error('Introuvable'), { code: 404 }); await sendScheduled(it); S.scheduled = S.scheduled.filter(x => x.id !== it.id); save(); return { ok: true }; },
   'POST /follow': async (q, b) => { const it = addFollow(b); return { ok: true, id: it && it.id }; },
+  // Rappels des événements de l'agenda (choisis dans l'appli) : un par événement, remplacé s'il est modifié
+  'GET /evrem': async () => ({ items: (S.evRem || []).filter(x => !x.done).map(x => ({ key: x.key, mins: x.mins, at: x.at })), pending: S.evRemPending || 0 }),
+  'POST /evrem': async (q, b) => {
+    const key = String(b.key || '').slice(0, 300); if (!key) throw Object.assign(new Error('Événement manquant'), { code: 400 });
+    S.evRem = (S.evRem || []).filter(x => x.key !== key);
+    const mins = +b.mins || 0, start = +b.start || 0;
+    if (mins > 0 && start) {
+      const base = b.allDay ? start + 9 * 3600e3 : start; // journée entière : repère 9 h le jour même
+      const at = base - mins * 60000;
+      if (at > Date.now() - 60000) S.evRem.push({ key, mins, start: base, at, allDay: !!b.allDay, title: String(b.title || 'Événement').slice(0, 150), loc: String(b.loc || '').slice(0, 150) });
+    }
+    save(); return { ok: true };
+  },
+  'POST /evrem/seen': async () => { if (S.evRemPending) { S.evRemPending = 0; save(); push({ type: 'badge', badge: total() }).catch(() => {}); } return { ok: true }; },
   'GET /follows': async () => ({ items: (S.follows || []).filter(f => !f.replied).slice().sort((a, b) => a.sentAt - b.sentAt) }),
   'POST /follow/cancel': async (q, b) => { S.follows = (S.follows || []).filter(x => x.id !== b.id); save(); return { ok: true }; },
   // Nettoyage par expéditeur : combien de mails, puis tout à la corbeille (Gmail + Free, récupérable 30 jours)

@@ -59,7 +59,7 @@ async def main():
             check(await pg.locator('#ag-list').count() == 1, 'agenda vue ' + mode)
         await pg.click('#ag-seg [data-m=week]'); await pg.wait_for_timeout(800)
         await pg.click('#ag-new'); await pg.wait_for_timeout(300)
-        check(await pg.locator('#ev-rem').count() == 1, 'événement : options rappel/répétition/invités')
+        check(await pg.locator('#ev-nrem').count() == 1, 'événement : options rappel/répétition/invités')
         await pg.evaluate("closeSheet()")
         await go('#/contacts', 1500)
         await pg.click('.ct-row >> nth=0'); await pg.wait_for_timeout(1500)
