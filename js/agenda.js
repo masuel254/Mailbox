@@ -230,6 +230,7 @@ const startOfDay = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return 
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const monday = d => { const x = startOfDay(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 const hhmm = d => d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const EV_COLOR_NAMES = { 1: 'Lavande', 2: 'Sauge', 3: 'Raisin', 4: 'Flamant', 5: 'Banane', 6: 'Mandarine', 7: 'Paon', 8: 'Graphite', 9: 'Myrtille', 10: 'Basilic', 11: 'Tomate' };
 const EV_COLORS = { 1: '#a4bdfc', 2: '#7ae7bf', 3: '#dbadff', 4: '#ff887c', 5: '#fbd75b', 6: '#ffb878', 7: '#46d6db', 8: '#e1e1e1', 9: '#5484ed', 10: '#51b749', 11: '#dc2127' };
 function evTimes(e) {
   if (e.start && e.start.date) { const s = new Date(e.start.date + 'T00:00'); return { s, e: new Date((e.end && e.end.date ? e.end.date : e.start.date) + 'T00:00'), allDay: true }; }
@@ -551,6 +552,7 @@ function eventSheet(ev, onDone) {
   openSheet(`<span class="grip"></span><h2>${tt ? 'Modifier · <span class="tt-tag">TimeTree</span>' : isNew ? 'Nouvel événement' : 'Événement'}</h2>
     ${tt ? `<p class="fhint" style="margin:0">${esc(tt.cal)}${ttRec ? ' · événement qui se répète : seuls le titre, le lieu et la note sont modifiables ici (les dates déplaceraient toute la série)' : ''}</p>` : ''}
     <label class="f">Titre<input id="ev-title" autocomplete="off" value="${esc(isNew || tt ? ev.title || '' : ev.summary || '')}" placeholder="ex. Point avec Claire"></label>
+    <div class="f"><span style="font-size:.85rem;color:var(--muted)">Couleur</span><div class="ev-col" id="ev-col"></div></div>
     <label class="switch" ${ttRec ? 'style="display:none"' : ''}>Journée entière<input type="checkbox" id="ev-all" ${allDay ? 'checked' : ''}></label>
     <div class="ev-grid" ${ttRec ? 'style="display:none"' : ''}><label class="f">Date<input type="date" id="ev-d" value="${toInputDate(s)}"></label><label class="f ev-tm">Début<input type="time" id="ev-s" value="${toInputTime(s)}"></label><label class="f ev-tm">Fin<input type="time" id="ev-e" value="${toInputTime(e)}"></label></div>
     <label class="f">Lieu ou lien Google Maps<input id="ev-loc" autocomplete="off" value="${esc(ev.location || mapLinkIn(ev.note || ev.description || ''))}" placeholder="Adresse ou lien Google Maps"></label>
@@ -580,7 +582,19 @@ function eventSheet(ev, onDone) {
     catch (e) { toast('Colle le lien dans le champ Lieu (appui long › Coller)'); $('#ev-loc').focus(); }
   };
   const repS = $('#ev-rep'); if (repS) repS.onchange = () => { $('#ev-until-l').hidden = !repS.value; };
-  const destS = $('#ev-dest'), moreD = $('#ev-more'); if (destS && moreD) { const syncD = () => { moreD.hidden = destS.value.startsWith('t:'); }; destS.onchange = syncD; syncD(); }
+  // Couleur : les 11 couleurs de Google Agenda, ou les étiquettes de couleur du calendrier TimeTree
+  let colSel = tt ? (tt.labelId != null ? String(tt.labelId) : '') : (ev.colorId || ''), colMode = '';
+  const drawCols = () => {
+    const dv = ($('#ev-dest') || {}).value || 'g', mode = tt || dv.startsWith('t:') ? 'tt:' + (tt ? tt.calId : dv.split(':')[1]) : 'g';
+    if (mode !== colMode && colMode) colSel = '';
+    colMode = mode;
+    const opts = mode === 'g' ? [['', '#8fb6ff', 'Par défaut']].concat(Object.entries(EV_COLORS).map(([k, c]) => [k, c, EV_COLOR_NAMES[k] || ''])) :
+      [['', '#4caf8f', 'Par défaut']].concat((((state.ttCals || []).find(c => String(c.id) === mode.slice(3)) || {}).labels || []).map(l => [String(l.id), l.color, l.name]));
+    $('#ev-col').innerHTML = opts.map(([k, c, n]) => `<button type="button" class="ev-dot ${String(k) === String(colSel) ? 'on' : ''}" data-col="${esc(k)}" style="--c:${esc(c)}" aria-label="${esc(n || 'Couleur')}" title="${esc(n)}"></button>`).join('');
+    $$('#ev-col [data-col]').forEach(b => b.onclick = () => { colSel = b.dataset.col; $$('#ev-col .ev-dot').forEach(x => x.classList.toggle('on', x === b)); });
+  };
+  drawCols();
+  const destS = $('#ev-dest'), moreD = $('#ev-more'); if (destS) { const syncD = () => { if (moreD) moreD.hidden = destS.value.startsWith('t:'); drawCols(); }; destS.onchange = syncD; syncD(); }
   // Chercher le lieu dans Google Maps (adresse tapée, sinon le titre), puis revenir coller le lien
   $('#ev-gm').onclick = () => { const q = $('#ev-loc').value.trim(); $('#ev-gm-tip').hidden = false; openMap(q && !isMapUrl(q) ? q : ($('#ev-title').value.trim() || 'Calais')); };
   $('#ev-map').onclick = () => { const l = $('#ev-loc').value.trim(); if (!l) { toast('Indique d’abord un lieu'); return; } openMap(l); };
@@ -605,6 +619,9 @@ function eventSheet(ev, onDone) {
     { const lv = $('#ev-loc').value.trim(); if (isMapUrl(lv) && note.includes(lv)) note = note.split(lv).join('').replace(/\s{2,}/g, ' ').trim(); }
     if (ev.mailUrl) note = (note ? note + '\n' : '') + 'Mail : ' + location.origin + location.pathname + ev.mailUrl;
     const body = { summary: title, location: $('#ev-loc').value.trim(), description: note, start, end };
+    // couleur Google ; pour « Google + TimeTree », l'étiquette TimeTree la plus proche de la couleur choisie
+    if (colMode === 'g') { if (colSel) body.colorId = colSel; else if (!isNew && ev.colorId) body.colorId = null; }
+    const ttLab = colMode !== 'g' ? colSel : (() => { if (!colSel) return ''; const dv = ($('#ev-dest') || {}).value || ''; if (!dv.startsWith('b:')) return ''; const L = (((state.ttCals || []).find(c => String(c.id) === dv.split(':')[1]) || {}).labels || []); const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const g = rgb(EV_COLORS[colSel]); let best = '', bd = 1e9; L.forEach(l => { const x = rgb(l.color), dd = x.reduce((a, v, i) => a + (v - g[i]) ** 2, 0); if (dd < bd) { bd = dd; best = String(l.id); } }); return best; })();
     let invite = false;
     if ($('#ev-more')) {
       const rp = $('#ev-rep');
@@ -623,13 +640,13 @@ function eventSheet(ev, onDone) {
     try {
       if (tt) {
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        const r = await rapi('/timetree/update', { method: 'POST', body: Object.assign({ cal: tt.calId, uuid: tt.uuid, title, location: body.location, note },
+        const r = await rapi('/timetree/update', { method: 'POST', body: Object.assign({ cal: tt.calId, uuid: tt.uuid, title, location: body.location, note, labelId: ttLab || undefined },
           all ? { allDay: true, date: d, endDate: dEnd } : { allDay: false, start: Date.parse(start.dateTime), end: Date.parse(end.dateTime), tz }) });
         state.agCache = null; closeSheet(); toast(r.recurring ? 'Série modifiée dans TimeTree' : 'Modifié dans TimeTree'); await remDone('tt:' + tt.uuid, 'Modifié'); if (onDone) onDone(); return;
       }
       if (ttCal) {
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        const r = await rapi('/timetree/event', { method: 'POST', body: all ? { cal: ttCal, title, allDay: true, date: d, endDate: d, location: body.location, note } : { cal: ttCal, title, allDay: false, start: Date.parse(start.dateTime), end: Date.parse(end.dateTime), tz, location: body.location, note } });
+        const r = await rapi('/timetree/event', { method: 'POST', body: Object.assign(all ? { cal: ttCal, title, allDay: true, date: d, endDate: d, location: body.location, note } : { cal: ttCal, title, allDay: false, start: Date.parse(start.dateTime), end: Date.parse(end.dateTime), tz, location: body.location, note }, ttLab ? { labelId: ttLab } : {}) });
         if (r.uuid) await remDone('tt:' + r.uuid);
         if (dest.startsWith('t:')) { state.agCache = null; closeSheet(); toast('Ajouté dans TimeTree · ' + r.cal + (nrem ? ' · rappel ' + EV_REMS.find(x => x[0] === nrem)[1].replace('Oui, ', '') : '')); if (onDone) onDone(); return; }
       }

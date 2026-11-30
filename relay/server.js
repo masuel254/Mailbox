@@ -749,17 +749,18 @@ async function ttSync() {
       const cals = ((await ttGet('/calendars?since=0')).calendars || []).filter(c => !c.deactivated_at);
       const out = [];
       for (const c of cals.slice(0, 10)) {
-        let labels = {};
-        try { ((await ttGet('/calendar/' + c.id + '/labels')).calendar_labels || []).forEach(l => { labels[l.id] = ttColor(l.color); }); } catch (e) {}
+        let labels = {}, labList = [];
+        try { ((await ttGet('/calendar/' + c.id + '/labels')).calendar_labels || []).forEach(l => { labels[l.id] = ttColor(l.color); if (ttColor(l.color)) labList.push({ id: l.id, name: l.name || '', color: ttColor(l.color) }); }); } catch (e) {}
+        c._labels = labList;
         let j = await ttGet('/calendar/' + c.id + '/events/sync'), evs = j.events || [], n = 0;
         while (j.chunk === true && n++ < 40) { j = await ttGet('/calendar/' + c.id + '/events/sync?since=' + j.since); evs = evs.concat(j.events || []); }
         evs.filter(e => e && !e.deactivated_at && e.type !== 1 && e.category !== 2 && e.start_at != null).forEach(e => {
           let lid = e.label_id; if (lid == null) { try { const x = e.relationships.label.data.id; lid = +String(x).split(',').pop(); } catch (er) {} }
           out.push({ id: e.uuid || e.id, calId: c.id, cal: c.name || 'TimeTree', title: e.title || '(sans titre)', start: e.start_at, end: e.end_at || e.start_at, allDay: !!e.all_day,
-            tz: e.start_timezone || 'UTC', location: e.location || '', note: e.note || '', rec: Array.isArray(e.recurrences) ? e.recurrences : [], color: labels[lid] || ttColor(c.color) || '#4caf8f' });
+            tz: e.start_timezone || 'UTC', location: e.location || '', note: e.note || '', rec: Array.isArray(e.recurrences) ? e.recurrences : [], labelId: lid == null ? null : lid, color: labels[lid] || ttColor(c.color) || '#4caf8f' });
         });
       }
-      S.ttCache = { at: Date.now(), cals: cals.map(c => c.name), calIds: cals.map(c => ({ id: c.id, name: c.name })), events: out, error: null }; save();
+      S.ttCache = { at: Date.now(), cals: cals.map(c => c.name), calIds: cals.map(c => ({ id: c.id, name: c.name, labels: c._labels || [] })), events: out, error: null }; save();
       log('TimeTree : ' + out.length + ' événement(s) dans ' + cals.length + ' calendrier(s)');
     } catch (e) {
       S.ttCache = Object.assign({}, S.ttCache || { events: [] }, { error: e.message }); save();
@@ -786,8 +787,8 @@ function ttExpand(from, to) {
     for (const s of starts.slice(0, 400)) {
       if (s + dur < from - 864e5 || s > to + 864e5) continue;
       res.push(e.allDay
-        ? { id: e.id + ':' + s, uuid: e.id, calId: e.calId, recurring: starts.length > 1 || e.rec.some(x => /^RRULE/i.test(x)), cal: e.cal, title: e.title, allDay: true, date: ttDay(s, e.tz), endDate: ttDay(s + dur, e.tz), location: e.location, note: e.note, color: e.color }
-        : { id: e.id + ':' + s, uuid: e.id, calId: e.calId, recurring: e.rec.some(x => /^RRULE/i.test(x)), cal: e.cal, title: e.title, allDay: false, start: s, end: s + dur, location: e.location, note: e.note, color: e.color });
+        ? { id: e.id + ':' + s, uuid: e.id, calId: e.calId, recurring: starts.length > 1 || e.rec.some(x => /^RRULE/i.test(x)), cal: e.cal, title: e.title, allDay: true, date: ttDay(s, e.tz), endDate: ttDay(s + dur, e.tz), location: e.location, note: e.note, color: e.color, labelId: e.labelId }
+        : { id: e.id + ':' + s, uuid: e.id, calId: e.calId, recurring: e.rec.some(x => /^RRULE/i.test(x)), cal: e.cal, title: e.title, allDay: false, start: s, end: s + dur, location: e.location, note: e.note, color: e.color, labelId: e.labelId });
     }
   }
   return res;
@@ -972,7 +973,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.24.1';
+const RELAY_V = '4.25.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -1851,7 +1852,7 @@ const routes = {
       start_at = Date.UTC(y1, m1 - 1, d1); end_at = Date.UTC(y2, m2 - 1, d2); tz = 'UTC';
     } else { start_at = +b.start; end_at = Math.max(+b.end || 0, start_at); }
     if (!start_at || isNaN(start_at)) throw Object.assign(new Error('Date invalide'), { code: 400 });
-    const r = await ttCreate(cal.id, { title, all_day: !!b.allDay, start_at, start_timezone: tz, end_at, end_timezone: tz, category: 1, note: ttLoc(b).note, location: ttLoc(b).location, attendees: [], recurrences: [], alerts: [], file_uuids: [] });
+    const r = await ttCreate(cal.id, { title, all_day: !!b.allDay, start_at, start_timezone: tz, end_at, end_timezone: tz, category: 1, note: ttLoc(b).note, location: ttLoc(b).location, attendees: [], recurrences: [], alerts: [], file_uuids: [], ...(+b.labelId ? { label_id: +b.labelId } : {}) });
     log('TimeTree : événement « ' + title + ' » créé dans ' + cal.name);
     setTimeout(() => ttSync().catch(() => {}), 1500);
     return { ok: true, cal: cal.name, uuid: (r.event || {}).uuid || null };
@@ -1874,7 +1875,7 @@ const routes = {
     if (!ev) throw Object.assign(new Error('Événement TimeTree introuvable, actualise l’agenda'), { code: 404 });
     const title = String(b.title || '').trim().slice(0, 200);
     if (!title) throw Object.assign(new Error('Titre manquant'), { code: 400 });
-    const body = { title, note: ttLoc(b).note, location: ttLoc(b).location };
+    const body = Object.assign({ title, note: ttLoc(b).note, location: ttLoc(b).location }, +b.labelId ? { label_id: +b.labelId } : {});
     // Pour une série récurrente, on ne touche pas aux dates (elles déplaceraient toute la série)
     const isRec = (ev.rec || []).some(x => /^RRULE/i.test(x));
     if (!isRec) {
@@ -1888,6 +1889,7 @@ const routes = {
     }
     await ttUpdate(ev.calId, ev.id, body);
     Object.assign(ev, { title: body.title, note: body.note, location: body.location });
+    if (body.label_id) { const l = ((((S.ttCache || {}).calIds || []).find(c => String(c.id) === String(ev.calId)) || {}).labels || []).find(x => x.id === body.label_id); if (l) Object.assign(ev, { labelId: l.id, color: l.color }); }
     if (body.start_at) Object.assign(ev, { allDay: body.all_day, start: body.start_at, end: body.end_at, tz: body.start_timezone });
     save();
     log('TimeTree : événement « ' + title + ' » modifié dans ' + ev.cal);
