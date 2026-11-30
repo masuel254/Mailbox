@@ -163,7 +163,7 @@ function contactEdit(p, onChange) {
     <label class="f">Société<input id="ce-org" autocomplete="off" value="${esc(p.org || '')}"></label>
     ${multi('ce-mails', 'Mails', p.emails, 'email')}
     ${multi('ce-tels', 'Téléphones', p.phones, 'tel')}
-    <div class="f-multi"><span class="f-lab">Date de naissance</span><div style="display:grid;grid-template-columns:1fr 1.6fr 1.2fr;gap:8px"><select id="ce-bd">${['<option value="">Jour</option>', ...[...Array(31)].map((_, i) => `<option ${p.bday && p.bday.d === i + 1 ? 'selected' : ''}>${i + 1}</option>`)].join('')}</select><select id="ce-bm">${['<option value="">Mois</option>', ...BD_MONTHS.map((x, i) => `<option value="${i + 1}" ${p.bday && p.bday.m === i + 1 ? 'selected' : ''}>${x}</option>`)].join('')}</select><input id="ce-by" inputmode="numeric" placeholder="Année" value="${p.bday && p.bday.y ? p.bday.y : ''}"></div><span class="fhint" style="margin:2px 0 0">Ajoute l’anniversaire à ton agenda, avec rappel le jour J à 07:30.</span></div>
+    <div class="f-multi"><span class="f-lab">Date de naissance</span><div style="display:grid;grid-template-columns:1fr 1.6fr 1.2fr;gap:8px"><select id="ce-bd">${['<option value="">Jour</option>', ...[...Array(31)].map((_, i) => `<option ${p.bday && p.bday.d === i + 1 ? 'selected' : ''}>${i + 1}</option>`)].join('')}</select><select id="ce-bm">${['<option value="">Mois</option>', ...BD_MONTHS.map((x, i) => `<option value="${i + 1}" ${p.bday && p.bday.m === i + 1 ? 'selected' : ''}>${x}</option>`)].join('')}</select><input id="ce-by" inputmode="numeric" placeholder="Année" value="${p.bday && p.bday.y ? p.bday.y : ''}"></div><span class="fhint" style="margin:2px 0 0">Ajoute l’anniversaire à ton agenda, avec un rappel le jour J (heure réglable dans Anniversaires).</span></div>
     <p class="fhint" style="margin:0">Enregistré dans tes contacts Google : visible aussi dans Contacts sur l’iPhone si ton compte Google y est synchronisé.</p>
     <div style="display:grid;grid-template-columns:${p.rn ? '1fr 1fr 1fr' : '1fr 1fr'};gap:10px">${p.rn ? '<button class="btn danger" id="ce-del">Supprimer</button>' : ''}<button class="btn" data-close>Annuler</button><button class="btn primary" id="ce-ok">Enregistrer</button></div>`);
   $$('[data-add]').forEach(b => b.onclick = () => { const box = $('#' + b.dataset.add); const first = $('input', box); const n = first.cloneNode(); n.value = ''; box.insertBefore(n, b); n.focus(); });
@@ -314,7 +314,7 @@ async function renderAgenda() {
     days = [startOfDay(d0)];
   } else { nav.innerHTML = ''; days = [...Array(60)].map((_, i) => addDays(startOfDay(new Date()), i)).filter(d => byDay.has(dayKey(d))); }
   const evRow = it => {
-    if (it.kind === 'bd') return `<button class="ev bd-ev" style="--c:#f2b84b" data-bd="${esc(it.b.id)}"><span class="t">🎂</span><span class="ev-b"><b>${esc(BD_KIND[it.b.type] || 'Anniversaire')} ${esc(deName(it.b.name))}</b><small>${esc([bdText(it), dayKey(it.s) === tk ? 'rappel envoyé à 07:30' : 'rappel le jour J à 07:30'].filter(Boolean).join(' · '))}</small></span></button>`;
+    if (it.kind === 'bd') return `<button class="ev bd-ev" style="--c:#f2b84b" data-bd="${esc(it.b.id)}"><span class="t">🎂</span><span class="ev-b"><b>${esc(BD_KIND[it.b.type] || 'Anniversaire')} ${esc(deName(it.b.name))}</b><small>${esc([bdText(it), 'rappel ' + (dayKey(it.s) === tk ? 'à ' : 'le jour J à ') + (it.b.time || bdDefTime())].filter(Boolean).join(' · '))}</small></span></button>`;
     if (it.kind === 'tt') { const x = it.x; return `<button class="ev" style="--c:${esc(x.color || '#4caf8f')}" data-tt="${esc(x.id)}"><span class="t">${it.allDay ? 'Journée' : hhmm(it.s) + (it.e > it.s ? '<br>' + hhmm(it.e) : '')}</span><span class="ev-b"><b>${esc(x.title)}</b><small><span class="tt-tag">TimeTree</span> ${esc(x.cal)}${x.location || mapLinkIn(x.note) ? ' · ' + locChip(x.location || mapLinkIn(x.note)) : ''}</small></span></button>`; }
     if (it.kind === 'task') return `<button class="ev" style="--c:#9be3b4" data-task="${esc(it.t.id)}"><span class="t">${hhmm(it.s)}</span><span class="ev-b"><b>${esc(it.t.title)}</b><small>Tâche MailBox${it.t.ref && it.t.ref.from ? ' · mail de ' + esc(it.t.ref.from) : ''}</small></span></button>`;
     const e = it.ev;
@@ -700,7 +700,7 @@ async function bdLoad(force) {
   const c = LS.get('bdays', null);
   if (!force && c && Date.now() - c.at < 300000) return c.list;
   if (!relayOn()) return c ? c.list : [];
-  try { const r = await rapi('/bdays'); LS.set('bdays', { at: Date.now(), list: r.list || [] }); return r.list || []; } catch (e) { return c ? c.list : []; }
+  try { const r = await rapi('/bdays'); LS.set('bdays', { at: Date.now(), list: r.list || [], time: r.time || '07:30' }); return r.list || []; } catch (e) { return c ? c.list : []; }
 }
 // Occurrences entre deux dates (le 29 février tombe le 28 les autres années)
 function bdOccur(list, from, to) {
@@ -726,7 +726,7 @@ function bdBanner(list) {
 async function renderBdays() {
   const v = $('#view');
   v.innerHTML = `<div class="top"><a class="back" href="#/agenda">${ICON.back}Agenda</a><button class="icon-btn" id="bd-add" aria-label="Ajouter un anniversaire">${ICON.plus}</button></div><h1 class="thread-title">🎂 Anniversaires</h1>
-    <p class="fhint">Rappel le jour J à 07:30. Toucher une ligne pour modifier ou supprimer.</p><input type="search" id="bd-q" class="blk-q" placeholder="Rechercher" autocomplete="off"><div id="bd-list"><div class="loading">Chargement…</div></div>
+    <p class="fhint">Rappel le jour J à <button class="linkish" id="bd-time" style="padding:0;font-weight:700">${esc(bdDefTime())}</button> (touche l’heure pour la changer pour tous ; chaque anniversaire peut avoir la sienne). Toucher une ligne pour modifier ou supprimer.</p><input type="search" id="bd-q" class="blk-q" placeholder="Rechercher" autocomplete="off"><div id="bd-list"><div class="loading">Chargement…</div></div>
     <button class="btn" id="bd-imp" style="width:100%;margin-top:14px">Importer une liste</button>`;
   $('#bd-add').onclick = () => bdSheet(null);
   $('#bd-imp').onclick = bdImportSheet;
@@ -767,7 +767,13 @@ async function renderBdays() {
   };
   const bdClose = r => { r.style.transition = ''; r.style.transform = ''; delete r.dataset.open; };
   $('#bd-q').oninput = draw; draw();
+  // heure par défaut des rappels, pour tous les anniversaires qui n'ont pas la leur
+  $('#bd-time').onclick = () => {
+    openSheet(`<span class="grip"></span><h2>Heure des rappels</h2><p class="fhint" style="margin:0">Pour tous les anniversaires qui n’ont pas leur propre heure.</p><label class="f">Heure<input type="time" id="bt-t" value="${esc(bdDefTime())}"></label><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn" data-close>Annuler</button><button class="btn primary" id="bt-ok">Enregistrer</button></div>`);
+    $('#bt-ok').onclick = async () => { try { const r = await rapi('/bdays/time', { method: 'POST', body: { time: $('#bt-t').value } }); const c = LS.get('bdays', {}) || {}; c.time = r.time; LS.set('bdays', c); closeSheet(); toast('Rappels à ' + r.time); renderBdays(); } catch (e) { toast(e.message); } };
+  };
 }
+function bdDefTime() { return (LS.get('bdays', {}) || {}).time || '07:30'; }
 function bdSheet(b) {
   b = b || { name: '', date: '', year: 0, type: 'anniv', extra: 0, email: '' };
   const [m0, d0] = b.date ? b.date.split('-').map(Number) : [new Date().getMonth() + 1, new Date().getDate()];
@@ -776,8 +782,9 @@ function bdSheet(b) {
     <input id="bs-name" placeholder="Nom et prénom" value="${esc(b.name)}" autocomplete="off">
     <div class="seg" id="bs-type">${Object.entries({ anniv: 'Anniversaire', mariage: 'Mariage', autre: 'Autre' }).map(([k, n]) => `<button type="button" data-t="${k}" class="${b.type === k ? 'on' : ''}">${n}</button>`).join('')}</div>
     <div style="display:grid;grid-template-columns:1fr 1.6fr 1.2fr;gap:8px"><select id="bs-d">${[...Array(31)].map((_, i) => `<option ${i + 1 === d0 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select><select id="bs-m">${months.map((x, i) => `<option value="${i + 1}" ${i + 1 === m0 ? 'selected' : ''}>${x}</option>`).join('')}</select><input id="bs-y" inputmode="numeric" placeholder="Année" value="${b.year || ''}"></div>
-    <label class="fhint" style="margin:0">Rappel le jour J à 07:30, et en plus :</label>
-    <select id="bs-x"><option value="0" ${!b.extra ? 'selected' : ''}>Rien d’autre</option><option value="1" ${b.extra === 1 ? 'selected' : ''}>La veille à 07:30</option><option value="7" ${b.extra === 7 ? 'selected' : ''}>Une semaine avant</option></select>
+    <label class="f">🔔 Heure du rappel<input type="time" id="bs-time" value="${esc(b.time || bdDefTime())}"></label>
+    <label class="fhint" style="margin:0">Rappel le jour J à cette heure, et en plus :</label>
+    <select id="bs-x"><option value="0" ${!b.extra ? 'selected' : ''}>Rien d’autre</option><option value="1" ${b.extra === 1 ? 'selected' : ''}>La veille, à la même heure</option><option value="7" ${b.extra === 7 ? 'selected' : ''}>Une semaine avant</option></select>
     <input id="bs-mail" type="email" inputmode="email" placeholder="Adresse mail (facultatif, pour lui écrire)" value="${esc(b.email || '')}" autocomplete="off">
     <button class="btn primary" id="bs-ok">Enregistrer</button>
     ${b.id ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${b.email ? '<button class="btn" id="bs-write">Lui écrire</button>' : '<span></span>'}<button class="btn danger" id="bs-del">Supprimer</button></div>` : ''}
@@ -787,7 +794,7 @@ function bdSheet(b) {
   const done = () => { LS.del('bdays'); state.agCache = null; closeSheet(); (location.hash || '').startsWith('#/bdays') ? renderBdays() : renderAgenda(); };
   $('#bs-ok').onclick = async () => {
     const name = $('#bs-name').value.trim(); if (!name) { toast('Indique un nom'); return; }
-    try { await rapi('/bdays', { method: 'POST', body: { id: b.id, name, type, date: $('#bs-m').value + '-' + $('#bs-d').value, year: +$('#bs-y').value || 0, extra: +$('#bs-x').value, email: $('#bs-mail').value.trim() } }); toast('Enregistré'); done(); } catch (e) { toast(e.message); }
+    try { await rapi('/bdays', { method: 'POST', body: { id: b.id, name, type, date: $('#bs-m').value + '-' + $('#bs-d').value, year: +$('#bs-y').value || 0, extra: +$('#bs-x').value, email: $('#bs-mail').value.trim(), time: $('#bs-time').value === bdDefTime() && !b.time ? '' : $('#bs-time').value } }); toast('Enregistré'); done(); } catch (e) { toast(e.message); }
   };
   const del = $('#bs-del'); if (del) del.onclick = async () => { if (!confirm('Supprimer ' + b.name + ' ?')) return; try { await rapi('/bdays/delete', { method: 'POST', body: { id: b.id } }); toast('Supprimé'); done(); } catch (e) { toast(e.message); } };
   const wr = $('#bs-write'); if (wr) wr.onclick = () => { closeSheet(); location.hash = '#/compose?' + new URLSearchParams({ to: b.email, subject: 'Joyeux anniversaire !' }); };
