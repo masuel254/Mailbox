@@ -972,7 +972,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.24.0';
+const RELAY_V = '4.24.1';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -1719,7 +1719,7 @@ function bdClean(b, old) {
   const y = +b.year || 0;
   return Object.assign({}, old || {}, { id: (old && old.id) || crypto.randomBytes(6).toString('hex'), name, date: String(m[1]).padStart(2, '0') + '-' + String(m[2]).padStart(2, '0'),
     year: y > 1900 && y <= new Date().getFullYear() ? y : 0, type: BD_TYPES.includes(b.type) ? b.type : 'anniv', extra: [0, 1, 7].includes(+b.extra) ? +b.extra : 0,
-    email: String(b.email || '').trim().slice(0, 120), time: b.time === undefined ? ((old && old.time) || '') : /^([01]?[0-9]|2[0-3]):[0-5][0-9]$/.test(String(b.time || '')) ? String(b.time).padStart(5, '0') : '' });
+    email: String(b.email || '').trim().slice(0, 120), off: b.off === undefined ? !!(old && old.off) : !!b.off, time: b.time === undefined ? ((old && old.time) || '') : /^([01]?[0-9]|2[0-3]):[0-5][0-9]$/.test(String(b.time || '')) ? String(b.time).padStart(5, '0') : '' });
 }
 // Import d'une liste collée : « 24/11 Olivier Henot », « 17/02/1961 Laurence Morieux », « 28/09/1971 Laurent Van Holderbeke mariage »
 function bdParse(text) {
@@ -1742,7 +1742,7 @@ async function bdTick() {
   const md = (dd) => { const x = new Date(Date.UTC(n.y, n.m - 1, n.d + dd)); return [x.getUTCFullYear(), String(x.getUTCMonth() + 1).padStart(2, '0') + '-' + String(x.getUTCDate()).padStart(2, '0')]; };
   const leap = (n.y % 4 === 0 && n.y % 100 !== 0) || n.y % 400 === 0;
   const isOn = (b, key) => b.date === key || (!leap && b.date === '02-29' && key === '02-28');
-  const list = bdGet(), today = md(0)[1], msgs = [];
+  const list = bdGet().filter(b => !b.off), today = md(0)[1], msgs = []; // « pas de rappel » : rien n'est envoyé
   list.filter(b => isOn(b, today)).forEach(b => msgs.push({ b, title: '🎂 ' + b.name, body: bdLabel(b, n.y) + ', aujourd’hui', tag: 'mailbox-bd-' + b.id }));
   [1, 7].forEach(k => { const [yy, key] = md(k); list.filter(b => b.extra === k && isOn(b, key)).forEach(b => msgs.push({ b, title: '🎂 ' + b.name + (k === 1 ? ' demain' : ' dans 7 jours'), body: bdLabel(b, yy), tag: 'mailbox-bd-' + b.id + '-' + k })); });
   if (S.bdDay !== n.key) {

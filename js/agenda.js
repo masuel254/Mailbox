@@ -314,7 +314,7 @@ async function renderAgenda() {
     days = [startOfDay(d0)];
   } else { nav.innerHTML = ''; days = [...Array(60)].map((_, i) => addDays(startOfDay(new Date()), i)).filter(d => byDay.has(dayKey(d))); }
   const evRow = it => {
-    if (it.kind === 'bd') return `<button class="ev bd-ev" style="--c:#f2b84b" data-bd="${esc(it.b.id)}"><span class="t">🎂</span><span class="ev-b"><b>${esc(BD_KIND[it.b.type] || 'Anniversaire')} ${esc(deName(it.b.name))}</b><small>${esc([bdText(it), 'rappel ' + (dayKey(it.s) === tk ? 'à ' : 'le jour J à ') + (it.b.time || bdDefTime())].filter(Boolean).join(' · '))}</small></span></button>`;
+    if (it.kind === 'bd') return `<button class="ev bd-ev" style="--c:#f2b84b" data-bd="${esc(it.b.id)}"><span class="t">🎂</span><span class="ev-b"><b>${esc(BD_KIND[it.b.type] || 'Anniversaire')} ${esc(deName(it.b.name))}</b><small>${esc([bdText(it), it.b.off ? 'sans rappel' : 'rappel ' + (dayKey(it.s) === tk ? 'à ' : 'le jour J à ') + (it.b.time || bdDefTime())].filter(Boolean).join(' · '))}</small></span></button>`;
     if (it.kind === 'tt') { const x = it.x; return `<button class="ev" style="--c:${esc(x.color || '#4caf8f')}" data-tt="${esc(x.id)}"><span class="t">${it.allDay ? 'Journée' : hhmm(it.s) + (it.e > it.s ? '<br>' + hhmm(it.e) : '')}</span><span class="ev-b"><b>${esc(x.title)}</b><small><span class="tt-tag">TimeTree</span> ${esc(x.cal)}${x.location || mapLinkIn(x.note) ? ' · ' + locChip(x.location || mapLinkIn(x.note)) : ''}</small></span></button>`; }
     if (it.kind === 'task') return `<button class="ev" style="--c:#9be3b4" data-task="${esc(it.t.id)}"><span class="t">${hhmm(it.s)}</span><span class="ev-b"><b>${esc(it.t.title)}</b><small>Tâche MailBox${it.t.ref && it.t.ref.from ? ' · mail de ' + esc(it.t.ref.from) : ''}</small></span></button>`;
     const e = it.ev;
@@ -781,20 +781,22 @@ function bdSheet(b) {
   openSheet(`<span class="grip"></span><h2>${b.id ? 'Modifier' : 'Nouvel anniversaire'}</h2>
     <input id="bs-name" placeholder="Nom et prénom" value="${esc(b.name)}" autocomplete="off">
     <div class="seg" id="bs-type">${Object.entries({ anniv: 'Anniversaire', mariage: 'Mariage', autre: 'Autre' }).map(([k, n]) => `<button type="button" data-t="${k}" class="${b.type === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-    <div style="display:grid;grid-template-columns:1fr 1.6fr 1.2fr;gap:8px"><select id="bs-d">${[...Array(31)].map((_, i) => `<option ${i + 1 === d0 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select><select id="bs-m">${months.map((x, i) => `<option value="${i + 1}" ${i + 1 === m0 ? 'selected' : ''}>${x}</option>`).join('')}</select><input id="bs-y" inputmode="numeric" placeholder="Année" value="${b.year || ''}"></div>
-    <label class="f">🔔 Heure du rappel<input type="time" id="bs-time" value="${esc(b.time || bdDefTime())}"></label>
-    <label class="fhint" style="margin:0">Rappel le jour J à cette heure, et en plus :</label>
-    <select id="bs-x"><option value="0" ${!b.extra ? 'selected' : ''}>Rien d’autre</option><option value="1" ${b.extra === 1 ? 'selected' : ''}>La veille, à la même heure</option><option value="7" ${b.extra === 7 ? 'selected' : ''}>Une semaine avant</option></select>
+    <div style="display:grid;grid-template-columns:1fr 1.6fr 1.2fr;gap:8px"><select id="bs-d">${[...Array(31)].map((_, i) => `<option ${i + 1 === d0 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select><select id="bs-m">${months.map((x, i) => `<option value="${i + 1}" ${i + 1 === m0 ? 'selected' : ''}>${x}</option>`).join('')}</select><input id="bs-y" style="min-width:0;width:100%;box-sizing:border-box" inputmode="numeric" placeholder="Année" value="${b.year || ''}"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label class="f" style="min-width:0">🔔 Rappel<select id="bs-on"><option value="1" ${!b.off ? 'selected' : ''}>Oui</option><option value="0" ${b.off ? 'selected' : ''}>Non</option></select></label>
+    <label class="f" id="bs-time-l" style="min-width:0" ${b.off ? 'hidden' : ''}>Heure<input type="time" id="bs-time" value="${esc(b.time || bdDefTime())}" style="width:100%;min-width:0;box-sizing:border-box"></label></div>
+    <div id="bs-x-l" ${b.off ? 'hidden' : ''}><label class="fhint" style="margin:0">Rappel le jour J à cette heure, et en plus :</label>
+    <select id="bs-x"><option value="0" ${!b.extra ? 'selected' : ''}>Rien d’autre</option><option value="1" ${b.extra === 1 ? 'selected' : ''}>La veille, à la même heure</option><option value="7" ${b.extra === 7 ? 'selected' : ''}>Une semaine avant</option></select></div>
     <input id="bs-mail" type="email" inputmode="email" placeholder="Adresse mail (facultatif, pour lui écrire)" value="${esc(b.email || '')}" autocomplete="off">
     <button class="btn primary" id="bs-ok">Enregistrer</button>
     ${b.id ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${b.email ? '<button class="btn" id="bs-write">Lui écrire</button>' : '<span></span>'}<button class="btn danger" id="bs-del">Supprimer</button></div>` : ''}
     <button class="btn" data-close>Annuler</button>`);
   let type = b.type;
+  $('#bs-on').onchange = () => { const off = $('#bs-on').value === '0'; $('#bs-time-l').hidden = off; $('#bs-x-l').hidden = off; };
   $$('#bs-type button').forEach(x => x.onclick = () => { type = x.dataset.t; $$('#bs-type button').forEach(y => y.classList.toggle('on', y === x)); });
   const done = () => { LS.del('bdays'); state.agCache = null; closeSheet(); (location.hash || '').startsWith('#/bdays') ? renderBdays() : renderAgenda(); };
   $('#bs-ok').onclick = async () => {
     const name = $('#bs-name').value.trim(); if (!name) { toast('Indique un nom'); return; }
-    try { await rapi('/bdays', { method: 'POST', body: { id: b.id, name, type, date: $('#bs-m').value + '-' + $('#bs-d').value, year: +$('#bs-y').value || 0, extra: +$('#bs-x').value, email: $('#bs-mail').value.trim(), time: $('#bs-time').value === bdDefTime() && !b.time ? '' : $('#bs-time').value } }); toast('Enregistré'); done(); } catch (e) { toast(e.message); }
+    try { await rapi('/bdays', { method: 'POST', body: { id: b.id, name, type, date: $('#bs-m').value + '-' + $('#bs-d').value, year: +$('#bs-y').value || 0, extra: +$('#bs-x').value, off: $('#bs-on').value === '0', email: $('#bs-mail').value.trim(), time: $('#bs-time').value === bdDefTime() && !b.time ? '' : $('#bs-time').value } }); toast('Enregistré'); done(); } catch (e) { toast(e.message); }
   };
   const del = $('#bs-del'); if (del) del.onclick = async () => { if (!confirm('Supprimer ' + b.name + ' ?')) return; try { await rapi('/bdays/delete', { method: 'POST', body: { id: b.id } }); toast('Supprimé'); done(); } catch (e) { toast(e.message); } };
   const wr = $('#bs-write'); if (wr) wr.onclick = () => { closeSheet(); location.hash = '#/compose?' + new URLSearchParams({ to: b.email, subject: 'Joyeux anniversaire !' }); };
