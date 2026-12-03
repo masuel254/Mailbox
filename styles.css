@@ -790,3 +790,6 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{f
 .c-sw input:checked+.tg{background:var(--accent)}.c-sw input:checked+.tg::after{left:23px}
 .c-sw.off .tg{opacity:.4}
 .c-sw select{height:36px;border-radius:10px;border:1px solid var(--line2);background:var(--bg);color:var(--text);padding:0 8px;font-size:16px}
+.c-later-row{width:100%;background:none;border:none;border-bottom:1px solid var(--line);color:var(--text);text-align:left;font:inherit}
+.c-later-row .val{color:var(--accent);font-weight:700;font-size:.85rem;white-space:nowrap}
+.c-later-row.on .val{color:var(--accent)}

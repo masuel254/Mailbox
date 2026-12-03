@@ -51,7 +51,7 @@ async def main():
         await pg.fill('#c-subj', 'Test brouillon'); await pg.fill('#c-body', 'Bonjour'); await pg.wait_for_timeout(1000)
         await go('#/compose', 1200)
         check(await pg.input_value('#c-subj') == 'Test brouillon', 'brouillon restauré')
-        await pg.click('#c-later'); await pg.wait_for_timeout(300)
+        await pg.click('#c-opt'); await pg.wait_for_timeout(300); await pg.click('#c-later'); await pg.wait_for_timeout(300)
         check(await pg.locator('#sheet [data-q]').count() >= 1, 'envoyer plus tard : choix de date')
         await pg.evaluate("closeSheet()")
         for mode in ['day', 'week', 'month', 'list']:

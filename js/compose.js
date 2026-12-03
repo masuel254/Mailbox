@@ -82,6 +82,7 @@ function renderCompose(params) {
     <div class="c-optbox card" id="c-optbox">
       <label class="c-sw"><span class="ic">✓✓</span><span class="tx"><b>Accusé de lecture</b><small>Le destinataire choisit de le renvoyer ou non</small></span><input type="checkbox" id="c-read"><span class="tg" aria-hidden="true"></span></label>
       <label class="c-sw" id="c-dsn-l"><span class="ic">📬</span><span class="tx"><b>Accusé de réception</b><small id="c-dsn-h">Depuis Free seulement</small></span><input type="checkbox" id="c-dsn"><span class="tg" aria-hidden="true"></span></label>
+      <button type="button" class="c-sw c-later-row" id="c-later"><span class="ic">⏰</span><span class="tx"><b>Envoyer plus tard</b><small>Le mail part tout seul à l’heure choisie</small></span><span class="val" id="c-later-v">Maintenant ›</span></button>
       <label class="c-sw"><span class="ic">🔔</span><span class="tx"><b>Relance si pas de réponse</b><small>Je te préviens si personne ne répond</small></span><select id="c-follow"><option value="0">Non</option><option value="2">2 jours</option><option value="3">3 jours</option><option value="5">5 jours</option><option value="7">1 semaine</option></select></label>
     </div>
     <form class="compose card" id="cform" style="gap:0">
@@ -100,9 +101,6 @@ function renderCompose(params) {
       <label for="c-body" class="sr">Message</label>
       <textarea id="c-body"></textarea>
     </form>
-    <div class="c-opts">
-      <button type="button" class="btn" id="c-later">${ICON.clock}<span>Envoyer plus tard</span></button>
-    </div>
     <p class="fhint" id="c-draft-h" style="margin:6px 4px 0"></p>`;
   const ta = $('#c-body');
   const added = [];
@@ -129,7 +127,7 @@ function renderCompose(params) {
   // Envoi programmé
   let laterAt = 0;
   const laterBtn = $('#c-later');
-  const setLater = at => { laterAt = at; laterBtn.querySelector('span').textContent = at ? 'Envoi le ' + new Date(at).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) + ' à ' + new Date(at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + ' ✕' : 'Envoyer plus tard'; laterBtn.classList.toggle('on', !!at); $('#send').lastChild.textContent = at ? 'Programmer' : 'Envoyer'; };
+  const setLater = at => { laterAt = at; $('#c-later-v').textContent = at ? new Date(at).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) + ' à ' + new Date(at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + ' ✕' : 'Maintenant ›'; if (typeof optN === 'function') optN(); laterBtn.classList.toggle('on', !!at); $('#send').lastChild.textContent = at ? 'Programmer' : 'Envoyer'; };
   laterBtn.onclick = () => {
     if (!relayOn()) { toast('L’envoi programmé passe par ton relais : configure-le dans Réglages'); return; }
     if (laterAt) { setLater(0); return; }
@@ -178,7 +176,7 @@ function renderCompose(params) {
   });
   // Accusés : la lecture se demande partout ; la réception (DSN) seulement en envoyant depuis Free (Gmail ne le permet pas)
   // Options d'envoi (bouton à côté d'Envoyer) : pastille = nombre d'options actives
-  const optN = () => { const n = [$('#c-read').checked, $('#c-dsn').checked, +$('#c-follow').value > 0].filter(Boolean).length; $('#c-optn').hidden = !n; $('#c-optn').textContent = n; $('#c-opt').classList.toggle('on', !!n); };
+  var optN = () => { const n = [$('#c-read').checked, $('#c-dsn').checked, +$('#c-follow').value > 0, !!laterAt].filter(Boolean).length; $('#c-optn').hidden = !n; $('#c-optn').textContent = n; $('#c-opt').classList.toggle('on', !!n); };
   $('#c-opt').onclick = () => { const o = $('#c-optbox').classList.toggle('op'); $('#c-opt').setAttribute('aria-expanded', o); };
   const syncRR = () => { const fr = $('#c-from') && $('#c-from').value === 'free'; if (!fr) $('#c-dsn').checked = false; $('#c-dsn-l').classList.toggle('off', !fr); $('#c-dsn-h').textContent = fr ? 'Le serveur te confirme la remise du mail' : 'Depuis Free seulement : Gmail ne le permet pas'; optN(); };
   $('#c-dsn').addEventListener('change', () => { if ($('#c-dsn').checked && !($('#c-from') && $('#c-from').value === 'free')) { $('#c-dsn').checked = false; toast(freeOn() ? 'Gmail ne permet pas l’accusé de réception : choisis ton adresse Free dans « De »' : 'Gmail ne permet pas l’accusé de réception'); } optN(); });
