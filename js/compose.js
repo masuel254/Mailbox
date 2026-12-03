@@ -78,7 +78,7 @@ function renderCompose(params) {
   if (sigOf(startAcc) && !src.prefill) body = '\n\n' + sigOf(startAcc) + body;
   const title = mode === 'fwd' ? 'Transférer' : mode === 'new' ? 'Nouveau message' : 'Répondre';
   $('#view').innerHTML = `
-    <div class="top ${settings.ai ? 'c-top3' : ''}"><a class="back" href="#" id="back">${ICON.back}Annuler</a><h1 style="text-align:center;font-size:1.1rem">${esc(title)}</h1><span style="display:flex;gap:8px;align-items:center"><button type="button" class="c-optb" id="c-opt" aria-label="Options d’envoi" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="bd" id="c-optn" hidden></span></button>${settings.ai ? `<button type="button" class="c-optb c-aib" id="c-ai" aria-label="Rédiger avec l’IA" aria-expanded="false">${ICON.spark}</button>` : ''}<button class="btn primary" id="send" style="height:44px">${ICON.send}Envoyer</button></span></div>
+    <div class="top c-stick ${settings.ai ? 'c-top3' : ''}"><a class="back" href="#" id="back">${ICON.back}Annuler</a><h1 style="text-align:center;font-size:1.1rem">${esc(title)}</h1><span style="display:flex;gap:8px;align-items:center"><button type="button" class="c-optb" id="c-opt" aria-label="Options d’envoi" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="bd" id="c-optn" hidden></span></button>${settings.ai ? `<button type="button" class="c-optb c-aib" id="c-ai" aria-label="Rédiger avec l’IA" aria-expanded="false">${ICON.spark}</button>` : ''}<button class="btn primary" id="send" style="height:44px">${ICON.send}Envoyer</button></span></div>
     <div class="c-optbox card" id="c-optbox">
       <label class="c-sw"><span class="ic">✓✓</span><span class="tx"><b>Accusé de lecture</b><small>Le destinataire choisit de le renvoyer ou non</small></span><input type="checkbox" id="c-read"><span class="tg" aria-hidden="true"></span></label>
       <label class="c-sw" id="c-dsn-l"><span class="ic">📬</span><span class="tx"><b>Accusé de réception</b><small id="c-dsn-h">Depuis Free seulement</small></span><input type="checkbox" id="c-dsn"><span class="tg" aria-hidden="true"></span></label>
@@ -187,7 +187,7 @@ function renderCompose(params) {
   // Accusés : la lecture se demande partout ; la réception (DSN) seulement en envoyant depuis Free (Gmail ne le permet pas)
   // Options d'envoi (bouton à côté d'Envoyer) : pastille = nombre d'options actives
   var optN = () => { const n = [$('#c-read').checked, $('#c-dsn').checked, +$('#c-follow').value > 0, !!laterAt].filter(Boolean).length; $('#c-optn').hidden = !n; $('#c-optn').textContent = n; $('#c-opt').classList.toggle('on', !!n); };
-  $('#c-opt').onclick = () => { const o = $('#c-optbox').classList.toggle('op'); $('#c-opt').setAttribute('aria-expanded', o); };
+  $('#c-opt').onclick = () => { const o = $('#c-optbox').classList.toggle('op'); if (o && scrollY > 60) scrollTo(0, 0); $('#c-opt').setAttribute('aria-expanded', o); };
   const syncRR = () => { const fr = $('#c-from') && $('#c-from').value === 'free'; if (!fr) $('#c-dsn').checked = false; $('#c-dsn-l').classList.toggle('off', !fr); $('#c-dsn-h').textContent = fr ? 'Le serveur te confirme la remise du mail' : 'Depuis Free seulement : Gmail ne le permet pas'; optN(); };
   $('#c-dsn').addEventListener('change', () => { if ($('#c-dsn').checked && !($('#c-from') && $('#c-from').value === 'free')) { $('#c-dsn').checked = false; toast(freeOn() ? 'Gmail ne permet pas l’accusé de réception : choisis ton adresse Free dans « De »' : 'Gmail ne permet pas l’accusé de réception'); } optN(); });
   ['#c-read', '#c-follow'].forEach(x => $(x).addEventListener('change', optN));
@@ -195,7 +195,7 @@ function renderCompose(params) {
   // ---------- Rédaction avec l'IA (bouton ✨ à côté d'Envoyer) ----------
   if (settings.ai && $('#c-ai')) {
     const box = $('#c-aibox'), btn = $('#c-ai');
-    const openAi = o => { box.classList.toggle('op', o); btn.setAttribute('aria-expanded', o); btn.classList.toggle('on', o); if (o) { $('#c-optbox').classList.remove('op'); $('#c-opt').setAttribute('aria-expanded', false); } };
+    const openAi = o => { if (o && scrollY > 60) scrollTo(0, 0); box.classList.toggle('op', o); btn.setAttribute('aria-expanded', o); btn.classList.toggle('on', o); if (o) { $('#c-optbox').classList.remove('op'); $('#c-opt').setAttribute('aria-expanded', false); } };
     btn.onclick = () => openAi(!box.classList.contains('op'));
     $('#c-opt').addEventListener('click', () => { if ($('#c-optbox').classList.contains('op')) openAi(false); });
     // le mail se découpe en : mon texte | signature + citation (jamais touchées par l'IA)

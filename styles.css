@@ -821,3 +821,16 @@ html,body{overscroll-behavior-y:none}
 /* Bouton Bloquer en rouge */
 .toolbar #t-block{color:var(--danger);border-color:rgba(255,107,107,.45);background:rgba(255,107,107,.08)}
 .toolbar #t-block svg{stroke:var(--danger)}
+
+/* Barre du haut figée dans l'écran Écrire (Envoyer toujours visible) */
+.top.c-stick{position:sticky;top:0;z-index:30;background:var(--bg);margin:calc(-1 * (var(--safe-top) + 10px)) -12px 6px;padding:calc(var(--safe-top) + 10px) 12px 8px;box-shadow:0 8px 12px -10px rgba(0,0,0,.6)}
+/* Classer : dossiers principaux en titre, sous-dossiers en retrait avec un trait */
+#lab-rows{display:flex;flex-direction:column;gap:6px}
+#lab-rows .lab-r .fic{width:22px;height:22px;fill:none;stroke-width:2;flex:none}
+#lab-rows .lp{margin-top:10px;font-weight:750;font-size:1.05rem;background:var(--surface2,rgba(255,255,255,.05));border-color:var(--line2)}
+#lab-rows .lp .lab-n{display:block;font-weight:500;font-size:.72rem;color:var(--muted)}
+#lab-rows .lc{margin-left:calc(var(--d) * 26px);border:none;border-left:2px solid var(--line2);border-radius:0 12px 12px 0;min-height:48px;background:none}
+#lab-rows .lc .sw{width:10px;height:10px;border-radius:50%}
+#lab-rows .lab-par{display:none}
+#lab-rows.srch .lab-par{display:block;color:var(--muted);font-size:.75rem}
+#lab-rows.srch .lc{margin-left:0}
