@@ -17,6 +17,9 @@ function keepBar(places) {
   const p = places.map(x => String(x || '')), why = p.includes('Ménage IA') ? 'Rangé par Ménage IA' : p.some(x => /^ind[ée]sirables$/i.test(x)) ? 'Expéditeur bloqué' : p.some(x => /^(spam|junk|courrier ind)/i.test(x)) ? 'Classé en indésirable' : '';
   return why ? `<div class="unsub-bar keep-bar"><span>${why}</span><button class="btn primary" id="t-keep2">Remettre dans la réception</button></div>` : '';
 }
+// Mail dans la corbeille : un bouton pour le remettre dans la réception (d'un seul coup, sans règle)
+const isTrashFolder = f => state.current === 'TRASH' || /^(trash|corbeille|deleted|supprim|[ée]l[ée]ments supprim)/i.test(String(f || '').normalize('NFC').split(/[/.]/).pop());
+const trashBar = on => on ? `<div class="unsub-bar keep-bar"><span>🗑️ Ce mail est dans la corbeille</span><button class="btn primary" id="t-untrash">Remettre dans la réception</button></div>` : '';
 // Toujours garder : plus de règle Ménage IA ni de blocage, accepté côté Free, ses mails rangés reviennent
 function keepSheet(email, name) {
   email = String(email || '').toLowerCase(); const dom = (email.split('@')[1] || '').split('.').slice(-2).join('.');
@@ -62,7 +65,7 @@ async function renderThread(id) {
     <h1 class="thread-title">${esc(subject)}</h1>
     <div class="thread-chips">${chips}</div>
     ${(() => { const other = msgs.map(m => parseAddr(hdr(m, 'From'))).filter(a => a.email && !isMe(a.email)).pop() || splitAddrs(hdr(lastM, 'To')).map(parseAddr).find(a => a.email && !isMe(a.email)); return other ? contactLink(other.name, other.email.toLowerCase()) : ''; })()}
-    ${keepBar([...labels].map(l => l === 'SPAM' ? 'SPAM' : (labelById(l) || {}).name || ''))}
+    ${labels.has('TRASH') ? trashBar(1) : keepBar([...labels].map(l => l === 'SPAM' ? 'SPAM' : (labelById(l) || {}).name || ''))}
     ${unsubH ? '<div class="unsub-bar"><span>Mail de liste de diffusion</span><button class="btn" id="t-unsub">Se désabonner</button></div>' : ''}
     <div class="toolbar">
       <button id="t-trash">${ICON.trash}Supprimer</button>
@@ -95,6 +98,12 @@ async function renderThread(id) {
   $('#r-all').onclick = () => openCompose('all', last);
   $('#r-fwd').onclick = () => openCompose('fwd', last);
   $('#t-archive').onclick = () => threadAction(id, { removeLabelIds: ['INBOX'] }, 'Archivé', true);
+ { const ut = $('#t-untrash'); if (ut) ut.onclick = async () => {
+    ut.disabled = true;
+    try { await api('threads/' + id + '/untrash', { method: 'POST' }); await api('threads/' + id + '/modify', { method: 'POST', body: { addLabelIds: ['INBOX'] } });
+      hideGone([id]); patchCached(id, () => null); Object.keys(state.lists).filter(k => k === 'INBOX' || k === 'TRASH').forEach(k => delete state.lists[k]); badgeNow(0); toast('Remis dans la réception'); goBack(); }
+    catch (e) { ut.disabled = false; if (e.message !== 'auth') toast(e.message); }
+  }; }
   $('#t-trash').onclick = async () => {
     hideGone([id]); patchCached(id, () => null); goBack();
     try { await api('threads/' + id + '/trash', { method: 'POST' }); ixTell([id], 'trash'); undoToast('Mail supprimé', () => api('threads/' + id + '/untrash', { method: 'POST' })); badgeNow(0); }
@@ -133,9 +142,9 @@ async function renderFree(folder, uid) {
     <div class="top th-top"><a class="back" href="#" id="back">${ICON.back}Retour</a><button class="icon-btn flag-btn ${m.flagged ? 'on' : ''}" id="t-flag" aria-pressed="${!!m.flagged}" aria-label="${m.flagged ? 'Ne plus suivre' : 'Suivre ce mail'}">${m.flagged ? ICON.flagOn : ICON.flag}</button>${FS_CTL}</div>
     ${senderTop(m.from.name || m.from.email, m.from.email, (m.to || '') + (m.cc ? ', ' + m.cc : ''), m.date, 1)}
     <h1 class="thread-title">${esc(m.subject)}</h1>
-    <div class="thread-chips"><span class="chip acc-free">Free</span><span class="chip">${esc(folder === 'INBOX' ? 'Réception' : folder)}</span></div>
+    <div class="thread-chips"><span class="chip acc-free">Free</span><span class="chip">${esc(folder === 'INBOX' ? 'Réception' : isTrashFolder(folder) ? 'Corbeille' : folder)}</span></div>
     ${(() => { if (m.from.email && !isMe(m.from.email)) return contactLink(m.from.name, m.from.email.toLowerCase()); const t = splitAddrs(m.to || '').map(parseAddr).find(a => a.email && !isMe(a.email)); return t ? contactLink(t.name, t.email.toLowerCase()) : ''; })()}
-    ${keepBar([folder.normalize('NFC').split(/[/.]/).pop()])}
+    ${isTrashFolder(folder) ? trashBar(1) : keepBar([folder.normalize('NFC').split(/[/.]/).pop()])}
     ${m.unsub ? '<div class="unsub-bar"><span>Mail de liste de diffusion</span><button class="btn" id="t-unsub">Se désabonner</button></div>' : ''}
     <div class="toolbar">
       <button id="t-trash">${ICON.trash}Supprimer</button>
@@ -167,6 +176,7 @@ async function renderFree(folder, uid) {
   renderBody(null, $('#msgs .content'), { acc: { html: fixMojibake(m.html), text: fixMojibake(m.text), att: m.attachments || [] }, att });
   const move = async (to, label) => { hideGone([id]); patchCached(id, () => null); goBack(); toast(label); try { await rapi('/free/move', { method: 'POST', body: { folder, uids: [uid], to } }); badgeNow(0); } catch (e) { if (isNetErr(e)) queueAction({ t: 'act', ids: [id], kind: to === 'TRASH' ? 'trash' : 'archive' }); else { gone.delete(id); toast('Free : ' + e.message); refreshVisibleList(); } } };
   $('#t-archive').onclick = () => move('ARCHIVE', 'Archivé');
+  { const ut = $('#t-untrash'); if (ut) ut.onclick = async () => { ut.disabled = true; try { await rapi('/free/move', { method: 'POST', body: { folder, uids: [uid], to: 'INBOX' } }); hideGone([id]); patchCached(id, () => null); Object.keys(state.lists).filter(k => k === 'INBOX' || k === 'TRASH').forEach(k => delete state.lists[k]); badgeNow(0); toast('Remis dans la réception Free'); goBack(); } catch (e) { ut.disabled = false; toast('Free : ' + e.message); } }; }
   $('#t-trash').onclick = () => move('TRASH', 'Placé dans la corbeille');
   $('#t-unread').onclick = async () => { setLocal([id], { unread: true }); patchCached(id, i => Object.assign({}, i, { unread: true })); goBack(); toast('Marqué non lu'); try { await rapi('/free/flags', { method: 'POST', body: { folder, uids: [uid], seen: false } }); ixTell([id], 'unread'); badgeNow(0); } catch (e) { localPatch.delete(id); toast(e.message); } };
   const fb = $('#t-block'); if (fb) fb.onclick = () => { goBack(); quickBlock({ id, fromEmail: m.from.email, fromName: m.from.name }); };

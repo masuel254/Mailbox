@@ -990,7 +990,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.26.0';
+const RELAY_V = '4.27.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -1998,7 +1998,7 @@ const routes = {
         for await (const m of client.fetch([uid], { source: true, flags: true }, { uid: true })) { src = m.source; seen = m.flags.has('\\Seen'); }
         if (!src) throw Object.assign(new Error('Mail introuvable dans Free'), { code: 404 });
         const r = await gImport(src);
-        await gapi('messages/' + r.id + '/modify', { method: 'POST', body: { addLabelIds: [labelId].concat(seen ? [] : ['UNREAD']), removeLabelIds: ['INBOX'] } });
+        await gapi('messages/' + r.id + '/modify', { method: 'POST', body: { addLabelIds: [labelId].concat(seen ? [] : ['UNREAD']), removeLabelIds: labelId === 'INBOX' ? [] : ['INBOX'] } });
         if (fo.trash && folder !== fo.trash) await client.messageMove([uid], fo.trash, { uid: true });
         return { ok: true, id: r.id, threadId: r.threadId };
       } finally { lock.release(); }
