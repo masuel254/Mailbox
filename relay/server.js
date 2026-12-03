@@ -602,10 +602,27 @@ async function sweepInbox(client, targets) {
   if (uids.length) { await client.messageFlagsAdd(uids, ['\\Seen'], { uid: true }); await client.messageMove(uids, await blockPath(client), { uid: true }); }
   return uids.length;
 }
-async function freeSend(o) {
+// Un envoi = une seule fois : l'appli donne un identifiant par mail ; une nouvelle tentative (coupure réseau, file « À envoyer »)
+// renvoie le résultat du premier envoi au lieu de renvoyer le mail.
+const sentOnce = new Map();
+function freeSend(o) {
+  const id = /^<[^<>\s]{6,200}>$/.test(String(o.msgId || '')) ? o.msgId : null;
+  if (!id) return freeSend1(o);
+  const old = sentOnce.get(id) || ((S.sentIds || {})[id] ? Promise.resolve(S.sentIds[id].r) : null);
+  if (old) { log('Envoi Free en double évité : ' + (o.subject || '')); return old; }
+  const p = freeSend1(o).then(r => { S.sentIds = S.sentIds || {}; const now = Date.now(); for (const k in S.sentIds) if (now - S.sentIds[k].at > 3 * 864e5) delete S.sentIds[k]; S.sentIds[id] = { at: now, r }; save(); return r; })
+    .catch(e => { sentOnce.delete(id); throw e; });
+  sentOnce.set(id, p); setTimeout(() => sentOnce.delete(id), 3600e3);
+  return p;
+}
+async function freeSend1(o) {
   const from = S.free.name ? { name: S.free.name, address: S.free.user } : S.free.user;
   const mail = { from, to: o.to || undefined, cc: o.cc || undefined, bcc: o.bcc || undefined, subject: o.subject || '', text: o.text || '',
     inReplyTo: o.inReplyTo || undefined, references: o.references || undefined,
+    messageId: /^<[^<>\s]{6,200}>$/.test(String(o.msgId || '')) ? o.msgId : undefined,
+    // accusé de lecture (le destinataire choisit de l'envoyer ou non) ; accusé de réception = DSN du serveur d'envoi
+    headers: o.readReceipt ? { 'Disposition-Notification-To': S.free.user } : undefined,
+    dsn: o.dsn ? { id: String(o.msgId || Date.now()).replace(/[<>]/g, '').slice(0, 60), return: 'headers', notify: ['success', 'failure', 'delay'], recipient: S.free.user } : undefined,
     attachments: (o.attachments || []).map(a => ({ filename: a.name, content: a.b64, encoding: 'base64', contentType: a.mime })) };
   const transporter = nodemailer.createTransport(Object.assign({}, C.smtp, { auth: { user: S.free.user, pass: dec(S.free.pass) } }));
   const info = await transporter.sendMail(mail);
@@ -973,7 +990,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.25.0';
+const RELAY_V = '4.26.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */

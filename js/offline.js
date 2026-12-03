@@ -30,6 +30,8 @@ async function flushOutbox() {
       try {
         let sent = null;
         if (job.acc === 'free') sent = await rapi('/free/send', { method: 'POST', body: job.body });
+        // déjà parti (la coupure a eu lieu après la réception par Gmail) : on ne le renvoie pas
+        else if (await gmailAlreadySent(job.o)) sent = {};
         else sent = await gmailSend(job.o, job.threadId);
         if (job.follow) rapi('/follow', { method: 'POST', body: Object.assign({}, job.follow, { sentAt: Date.now(), threadId: sent && sent.threadId, messageId: sent && sent.id && job.acc === 'free' ? sent.id : null }) }).catch(() => {});
         list = (await outbox()).filter(x => x.id !== job.id); await outboxSave(list);

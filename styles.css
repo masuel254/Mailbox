@@ -737,3 +737,26 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{f
 .ev-col{display:flex;flex-wrap:wrap;gap:10px;padding:4px 0}
 .ev-dot{width:34px;height:34px;border-radius:50%;background:var(--c);border:3px solid transparent;box-shadow:0 0 0 1px var(--line);padding:0}
 .ev-dot.on{border-color:var(--bg,#111);box-shadow:0 0 0 3px var(--c)}
+.compose .row textarea.c-addr{flex:1;min-height:50px;border:none;background:transparent;font-size:1rem;outline:none;min-width:0;resize:none;padding:14px 0;line-height:1.35;color:var(--text);font-family:inherit;overflow:hidden}
+.compose .row label small{display:block;font-size:.7rem;opacity:.75}
+.compose .c-addbtns{gap:18px;padding:6px 4px;border-bottom:1px solid var(--line)}
+.compose .c-addbtns .linkish{font-size:.9rem}
+.c-rr{display:flex;align-items:center;gap:8px;font-size:.9rem;color:var(--text)}
+.c-rr.off{opacity:.45}
+/* Fil de discussion : reçus / envoyés bien distincts, nouveaux mails signalés, pièces jointes visibles */
+.rcps .rcp{display:block;white-space:normal;overflow-wrap:anywhere}
+.rcps .rcp i{font-style:normal;color:var(--muted);font-size:.8em}
+.rcps .rcp-more{display:none;color:var(--muted)}
+.msg.collapsed .rcps .rcp:not(:first-child){display:none}
+.msg.collapsed .rcps .rcp:first-child{display:inline}
+.msg.collapsed .rcps .rcp-more{display:inline;margin-left:6px}
+.msg.out{border-left:4px solid var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
+.msg.in{border-left:4px solid var(--gmail,#7aa7ff)}
+.msg .dir{font-size:.72rem;font-weight:700;padding:2px 7px;border-radius:999px;border:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+.msg .dir.out{color:var(--accent);border-color:var(--accent)}
+.msg .dir.in{color:var(--muted)}
+.msg .new-b{font-size:.72rem;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--accent);color:#1b1404;vertical-align:middle}
+.msg.fresh{box-shadow:0 0 0 2px var(--accent)}
+.msg-atts{margin:2px 14px 10px 62px;font-size:.85rem;color:var(--accent);cursor:pointer}
+.msg-head .to.rcps,.sender-top .to.rcps{white-space:normal;overflow:visible}.msg.collapsed .msg-head .to.rcps{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg:not(.collapsed) .msg-atts{display:none}.msg-head .from{white-space:normal}.compose .c-addbtns[hidden]{display:none}

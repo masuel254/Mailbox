@@ -275,21 +275,34 @@ window.addEventListener('hashchange', () => { state.cameFromApp = true; });
 function senderTop(name, email, to, date, n) {
   const me = isMe(email);
   return `<div class="sender-top"><span class="avatar" aria-hidden="true">${esc(initials(name || email || '?'))}</span>
-    <span class="meta"><span class="from">${esc(me ? 'Moi' : name || email)}</span><span class="to">à ${esc(to.split(',').map(x => isMe(parseAddr(x).email) || /^moi$/i.test(x.trim()) ? 'moi' : x.trim()).filter(Boolean).join(', ') || '…')}${n > 1 ? ' · ' + n + ' messages' : ''}</span></span>
+    <span class="meta"><span class="from">${esc(me ? 'Moi' : name || email)}</span><span class="to rcps open">${splitAddrs(to || '').map((x, i) => `<span class="rcp">${i ? '' : 'à '}${esc(isMe(parseAddr(x).email) || /^moi$/i.test(x.trim()) ? 'moi' : x.trim())}</span>`).join('') || 'à …'}</span></span>
     <span class="date">${esc(fmtDate(date, true))}</span></div>`;
+}
+/* Destinataires : un par ligne (tous visibles une fois le mail ouvert ; « +2 » quand il est replié) */
+function rcptHTML(toStr, ccStr) {
+  const one = (x, cc) => { const a = parseAddr(x); return `<span class="rcp">${cc ? '<i>cc</i> ' : ''}${esc(isMe(a.email) ? 'moi' : a.name && a.name !== a.email ? a.name + ' <' + a.email + '>' : a.email)}</span>`; };
+  const l = splitAddrs(toStr || '').map(x => one(x)).concat(splitAddrs(ccStr || '').map(x => one(x, true)));
+  if (l.length) l[0] = l[0].replace('<span class="rcp">', '<span class="rcp">à '); else l.push('<span class="rcp">à …</span>');
+  return `<span class="to rcps">${l.join('')}${l.length > 1 ? `<span class="rcp-more">+${l.length - 1}</span>` : ''}</span>`;
 }
 function messageEl(m, open) {
   const from = parseAddr(hdr(m, 'From'));
-  const tos = splitAddrs(hdr(m, 'To')).concat(splitAddrs(hdr(m, 'Cc'))).map(parseAddr).map(shortName);
+  const mine = isMe(from.email) || (m.labelIds || []).includes('SENT');
+  const fresh = !mine && (m.labelIds || []).includes('UNREAD');
+  // pièces jointes visibles même mail replié (sans les images intégrées au texte)
+  const pa = { html: null, text: null, att: [] }; walkParts(m.payload, pa);
+  const atts = pa.att.filter(a => !(a.cid && /^image\//.test(a.mime)) || /\.(pdf|docx?|xlsx?|zip)$/i.test(a.name));
   const el = document.createElement('article');
-  el.className = 'msg' + (open ? '' : ' collapsed');
+  el.className = 'msg ' + (mine ? 'out' : 'in') + (fresh ? ' fresh' : '') + (open ? '' : ' collapsed');
   el.innerHTML = `<button class="msg-head" aria-expanded="${open}">
       <span class="avatar" aria-hidden="true">${esc(initials(from.name))}</span>
-      <span class="meta"><span class="from" style="display:block">${esc(isMe(from.email) ? 'Moi' : from.name)}</span><span class="to" style="display:block">à ${esc(tos.join(', ') || '…')}</span></span>
+      <span class="meta"><span class="from" style="display:block">${esc(mine ? 'Moi' : from.name)} <span class="dir ${mine ? 'out' : 'in'}">${mine ? '↗ Envoyé' : '↙ Reçu'}</span>${fresh ? ' <span class="new-b">Nouveau</span>' : ''}</span>${rcptHTML(hdr(m, 'To'), hdr(m, 'Cc'))}</span>
       <span class="date">${esc(fmtDate(+m.internalDate, true))}</span>
     </button>
     <div class="snippet">${esc(decodeEntities(m.snippet || ''))}</div>
+    ${atts.length ? `<div class="msg-atts">📎 ${atts.length} pièce${atts.length > 1 ? 's' : ''} jointe${atts.length > 1 ? 's' : ''} : ${atts.slice(0, 3).map(a => esc(a.name)).join(', ')}${atts.length > 3 ? '…' : ''}</div>` : ''}
     <div class="content"></div>`;
+  const ma = $('.msg-atts', el); if (ma) ma.onclick = () => { if (el.classList.contains('collapsed')) toggle(); setTimeout(() => { const t = $('.att-list, .atts', el); if (t) t.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 300); };
   let rendered = false;
   const toggle = () => {
     const c = el.classList.toggle('collapsed');

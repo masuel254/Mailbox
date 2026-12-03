@@ -81,9 +81,11 @@ function renderCompose(params) {
     <div class="top"><a class="back" href="#" id="back">${ICON.back}Annuler</a><h1 style="text-align:center;font-size:1.1rem">${esc(title)}</h1><button class="btn primary" id="send" style="height:44px">${ICON.send}Envoyer</button></div>
     <form class="compose card" id="cform" style="gap:0">
       ${freeOn() ? `<div class="row"><label for="c-from">De</label><select id="c-from" style="flex:1;height:50px;border:none;background:transparent;font-size:1rem;color:var(--text)"><option value="gmail" ${fm ? '' : 'selected'}>${esc(settings.email || 'Gmail')}</option><option value="free" ${fm ? 'selected' : ''}>${esc(settings.freeEmail)}</option></select></div>` : ''}
-      <div class="row"><label for="c-to">À</label><input id="c-to" type="text" inputmode="email" autocomplete="email" value="${esc(to)}"><button type="button" class="c-book" id="c-book" aria-label="Choisir dans mes contacts"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg></button><button type="button" class="linkish" id="c-more">Cc</button></div>
-      <div class="row" id="row-cc" ${cc ? '' : 'hidden'}><label for="c-cc">Cc</label><input id="c-cc" type="text" inputmode="email" value="${esc(cc)}"></div>
-      <div class="row" id="row-bcc" hidden><label for="c-bcc">Cci</label><input id="c-bcc" type="text" inputmode="email"></div>
+      <div class="row"><label for="c-to">À</label><textarea id="c-to" class="c-addr" rows="1" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false">${esc(to)}</textarea><button type="button" class="c-book" id="c-book" aria-label="Choisir dans mes contacts"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg></button></div>
+      <div class="row c-addbtns" id="row-addcc"><button type="button" class="linkish" id="c-addcc" ${cc ? 'hidden' : ''}>+ Copie (Cc)</button><button type="button" class="linkish" id="c-addbcc">+ Copie cachée (Cci)</button></div>
+      <div class="row" id="row-cc" ${cc ? '' : 'hidden'}><label for="c-cc">Copie<small>Cc</small></label><textarea id="c-cc" class="c-addr" rows="1" inputmode="email" autocapitalize="off" spellcheck="false">${esc(cc)}</textarea></div>
+      <div class="row" id="row-bcc" hidden><label for="c-bcc">Copie cachée<small>Cci</small></label><textarea id="c-bcc" class="c-addr" rows="1" inputmode="email" autocapitalize="off" spellcheck="false"></textarea></div>
+      <p class="fhint" id="c-bcc-h" hidden style="margin:2px 4px 6px">Copie cachée : ces personnes reçoivent le mail, mais les autres destinataires ne le savent pas.</p>
       <div class="row"><label for="c-subj">Objet</label><input id="c-subj" type="text" value="${esc(subject)}"></div>
       ${fwdAtts.length ? `<div class="row" style="flex-wrap:wrap;padding:8px 4px">${fwdAtts.map(a => `<span class="chip">${ICON.clip} ${esc(a.name)}</span>`).join(' ')}</div>` : ''}
       <div class="row att-row"><button type="button" class="btn" id="c-att">${ICON.clip}Joindre une photo ou un fichier</button><input type="file" id="c-file" multiple hidden></div>
@@ -93,6 +95,8 @@ function renderCompose(params) {
     </form>
     <div class="c-opts">
       <button type="button" class="btn" id="c-later">${ICON.clock}<span>Envoyer plus tard</span></button>
+      <label class="c-rr"><input type="checkbox" id="c-read"> Accusé de lecture</label>
+      <label class="c-rr" id="c-dsn-l"><input type="checkbox" id="c-dsn"> Accusé de réception</label>
       <label class="c-follow">Relance si pas de réponse<select id="c-follow"><option value="0">Non</option><option value="2">2 jours</option><option value="3">3 jours</option><option value="5">5 jours</option><option value="7">1 semaine</option></select></label>
     </div>
     <p class="fhint" id="c-draft-h" style="margin:6px 4px 0"></p>`;
@@ -110,7 +114,7 @@ function renderCompose(params) {
   const old = LS.get(dKey, null);
   if (old && Date.now() - old.at < 14 * 864e5 && (old.body !== body || old.to !== to)) {
     $('#c-to').value = old.to || ''; $('#c-cc').value = old.cc || ''; $('#c-bcc').value = old.bcc || ''; $('#c-subj').value = old.subject || ''; ta.value = old.body || '';
-    if (old.cc || old.bcc) { $('#row-cc').hidden = false; $('#row-bcc').hidden = false; }
+    if (old.cc) { $('#row-cc').hidden = false; $('#c-addcc').hidden = true; } if (old.bcc) { $('#row-bcc').hidden = false; $('#c-bcc-h').hidden = false; $('#c-addbcc').hidden = true; }
     if (old.from && $('#c-from')) $('#c-from').value = old.from;
     toast('Brouillon du ' + new Date(old.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' restauré', { label: 'Repartir de zéro', run: () => { dropDraft(); renderCompose(params); } });
   }
@@ -140,7 +144,30 @@ function renderCompose(params) {
   // Retour : le brouillon reste enregistré (pas de question), avec un « Supprimer » dans le bandeau
   $('#back').onclick = e => { e.preventDefault(); if (dirty()) { clearTimeout(dT); LS.set(dKey, snap()); toast('Brouillon enregistré', { label: 'Supprimer', run: () => { dropDraft(); toast('Brouillon supprimé'); } }); } else dropDraft(); goBack(); };
   $('#c-book').onclick = () => contactPicker($('#c-to'), saveDraft);
-  $('#c-more').onclick = () => { $('#row-cc').hidden = false; $('#row-bcc').hidden = false; $('#c-cc').focus(); };
+  // Copie / copie cachée : chacune son bouton, bien nommée
+  const addRow = () => { $('#row-addcc').hidden = $('#c-addcc').hidden && $('#c-addbcc').hidden; };
+  $('#c-addcc').onclick = () => { $('#row-cc').hidden = false; $('#c-addcc').hidden = true; addRow(); $('#c-cc').focus(); };
+  $('#c-addbcc').onclick = () => { $('#row-bcc').hidden = false; $('#c-bcc-h').hidden = false; $('#c-addbcc').hidden = true; addRow(); $('#c-bcc').focus(); };
+  if ($('#c-bcc').value.trim()) $('#c-addbcc').click();
+  // Plusieurs destinataires : un par ligne, tous visibles
+  $$('.c-addr').forEach(el => {
+    const fit = () => { el.style.height = 'auto'; el.style.height = Math.max(50, el.scrollHeight) + 'px'; };
+    const fmt = () => {
+      const v = el.value, end = el.selectionStart >= v.length - 1, parts = splitAddrs(v);
+      const tail = /[,;\n]\s*$/.test(v) ? ',\n' : '';
+      const nv = parts.join(',\n') + tail;
+      if (nv !== v && end) { el.value = nv; el.selectionStart = el.selectionEnd = nv.length; }
+      fit();
+    };
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); el.value = el.value.replace(/[,;\s]*$/, '') + ',\n'; fit(); el.dispatchEvent(new Event('input')); } });
+    el.addEventListener('input', fmt); el.addEventListener('blur', () => { el.value = splitAddrs(el.value).join(',\n'); fit(); });
+    setTimeout(() => { if (el.value) el.value = splitAddrs(el.value).join(',\n'); fit(); }, 0);
+  });
+  // Accusés : la lecture se demande partout ; la réception (DSN) seulement en envoyant depuis Free (Gmail ne le permet pas)
+  const syncRR = () => { const fr = $('#c-from') && $('#c-from').value === 'free'; $('#c-dsn').disabled = !fr; if (!fr) $('#c-dsn').checked = false; $('#c-dsn-l').title = fr ? '' : 'Gmail ne permet pas l’accusé de réception : envoie depuis Free'; $('#c-dsn-l').classList.toggle('off', !fr); };
+  if ($('#c-from')) $('#c-from').addEventListener('change', syncRR); syncRR();
+  // identifiant unique du message : un même mail ne part jamais deux fois, même après une coupure réseau
+  const msgId = '<mb.' + Date.now().toString(36) + '.' + Math.random().toString(36).slice(2, 10) + '@' + (String(settings.email || 'gmail.com').split('@')[1] || 'gmail.com') + '>';
   // Pièces jointes ajoutées depuis l'iPhone (Photothèque, appareil photo, Fichiers)
   const MAX_ATT = 20 * 1048576;
   const drawAtts = () => {
@@ -161,7 +188,8 @@ function renderCompose(params) {
     drawAtts();
   };
   $('#send').onclick = async () => {
-    const o = { to: $('#c-to').value.trim(), cc: $('#c-cc').value.trim(), bcc: $('#c-bcc').value.trim(), subject: $('#c-subj').value, body: ta.value, inReplyTo, references };
+    const addrs = s => splitAddrs($(s).value).join(', ');
+    const o = { to: addrs('#c-to'), cc: addrs('#c-cc'), bcc: addrs('#c-bcc'), subject: $('#c-subj').value, body: ta.value, inReplyTo, references, msgId, readReceipt: $('#c-read').checked, dsn: $('#c-dsn').checked, firstAt: Date.now() };
     if (!o.to && !o.cc && !o.bcc) { toast('Ajoute un destinataire'); $('#c-to').focus(); return; }
     const bad = splitAddrs([o.to, o.cc, o.bcc].join(',')).map(a => parseAddr(a).email).filter(e => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
     if (bad.length) { toast('Adresse invalide : ' + bad[0]); return; }
@@ -175,7 +203,7 @@ function renderCompose(params) {
         const atts = (fwdAtts.length ? await Promise.all(fwdAtts.map(async a => ({ name: a.name, mime: a.mime, b64: await fetchAtt(a) }))) : []).concat(added.map(a => ({ name: a.name, mime: a.mime, b64: a.b64 })));
         const oo = Object.assign({}, o, atts.length ? { attachments: atts } : {});
         await rapi('/schedule', { method: 'POST', body: Object.assign({ acc: viaFreeX ? 'free' : 'gmail', at: laterAt, to: o.to, toEmail, subject: o.subject, followDays: follow },
-          viaFreeX ? { free: { to: o.to, cc: o.cc, bcc: o.bcc, subject: o.subject, text: o.body, inReplyTo: o.inReplyTo, references: o.references, attachments: oo.attachments } } : { raw: buildRaw(oo), threadId }) });
+          viaFreeX ? { free: { to: o.to, cc: o.cc, bcc: o.bcc, subject: o.subject, text: o.body, inReplyTo: o.inReplyTo, references: o.references, attachments: oo.attachments, msgId, readReceipt: o.readReceipt, dsn: o.dsn } } : { raw: buildRaw(oo), threadId }) });
         dropDraft(); state.composeFrom = null;
         toast('Programmé pour le ' + new Date(laterAt).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' }) + ' à ' + new Date(laterAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), { label: 'Voir', run: () => { location.hash = '#/scheduled'; } });
         goBack();
@@ -190,7 +218,7 @@ function renderCompose(params) {
       if (!o.attachments.length) delete o.attachments;
       const viaFree = $('#c-from') && $('#c-from').value === 'free';
       let sent = null;
-      if (viaFree) sent = await rapi('/free/send', { method: 'POST', body: { to: o.to, cc: o.cc, bcc: o.bcc, subject: o.subject, text: o.body, inReplyTo: o.inReplyTo, references: o.references, attachments: o.attachments } });
+      if (viaFree) sent = await rapi('/free/send', { method: 'POST', body: { to: o.to, cc: o.cc, bcc: o.bcc, subject: o.subject, text: o.body, inReplyTo: o.inReplyTo, references: o.references, attachments: o.attachments, msgId, readReceipt: o.readReceipt, dsn: o.dsn } });
       else sent = await gmailSend(o, threadId);
       dropDraft();
       if (follow) rapi('/follow', { method: 'POST', body: { acc: viaFree ? 'free' : 'gmail', days: follow, sentAt: Date.now(), to: parseAddr(splitAddrs(o.to)[0] || '').name || toEmail, toEmail, subject: o.subject, threadId: sent && sent.threadId, messageId: sent && sent.id && viaFree ? sent.id : null } }).then(() => toast('Je te préviens si pas de réponse sous ' + follow + ' jours')).catch(e => toast('Rappel non enregistré : ' + e.message));
@@ -201,10 +229,13 @@ function renderCompose(params) {
     } catch (e) {
       // Pas de réseau (avion, métro) : le message part dans « À envoyer » au lieu d'être perdu
       if (isNetErr(e)) {
+        // Gros mail : la connexion peut lâcher alors que Gmail l'a déjà reçu. On vérifie avant de le remettre en attente.
+        const viaFree0 = $('#c-from') && $('#c-from').value === 'free';
+        if (!viaFree0 && navigator.onLine && await gmailAlreadySent(o)) { dropDraft(); state.composeFrom = null; toast('Message envoyé'); goBack(); return; }
         if (!o.attachments && added.length) o.attachments = added.map(a => ({ name: a.name, mime: a.mime, b64: a.b64 }));
         const viaFree = $('#c-from') && $('#c-from').value === 'free';
         await outboxAdd(Object.assign({ acc: viaFree ? 'free' : 'gmail', subject: o.subject, to: o.to, follow: follow ? { acc: viaFree ? 'free' : 'gmail', days: follow, to: parseAddr(splitAddrs(o.to)[0] || '').name || toEmail, toEmail, subject: o.subject } : null },
-          viaFree ? { body: { to: o.to, cc: o.cc, bcc: o.bcc, subject: o.subject, text: o.body, inReplyTo: o.inReplyTo, references: o.references, attachments: o.attachments } } : { o, threadId }));
+          viaFree ? { body: { to: o.to, cc: o.cc, bcc: o.bcc, subject: o.subject, text: o.body, inReplyTo: o.inReplyTo, references: o.references, attachments: o.attachments, msgId, readReceipt: o.readReceipt, dsn: o.dsn } } : { o, threadId }));
         dropDraft(); state.composeFrom = null;
         toast('Pas de réseau : rangé dans « À envoyer », il partira tout seul au retour de la connexion');
         goBack(); return;
@@ -317,6 +348,17 @@ async function gmailSend(o, threadId) {
   if (!r.ok) { let m = 'Erreur ' + r.status; try { m = (await r.json()).error.message; } catch (e) {} throw new Error(m); }
   return r.json().catch(() => null);
 }
+/* Ce mail est-il déjà dans « Envoyés » ? (même identifiant, ou même objet au même destinataire depuis le premier essai) */
+async function gmailAlreadySent(o) {
+  try {
+    if (o.msgId) { const r = await api('messages?' + new URLSearchParams({ q: 'in:sent rfc822msgid:' + o.msgId.replace(/[<>]/g, ''), maxResults: 1 })); if (r && r.messages && r.messages.length) return true; }
+    const to = (parseAddr(splitAddrs(o.to || o.cc || o.bcc)[0] || '').email || '');
+    if (!to || !o.firstAt) return false;
+    const q = 'in:sent to:' + to + ' after:' + Math.floor((o.firstAt - 120000) / 1000) + (o.subject ? ' subject:"' + String(o.subject).replace(/"/g, '').slice(0, 80) + '"' : '');
+    const r = await api('messages?' + new URLSearchParams({ q, maxResults: 1 }));
+    return !!(r && r.messages && r.messages.length);
+  } catch (e) { return false; }
+}
 function buildRaw(o) { return toUrlB64(btoa(buildMime(o))); }
 function buildMime(o) {
   const h = [];
@@ -324,6 +366,8 @@ function buildMime(o) {
   if (o.cc) h.push('Cc: ' + encAddrs(o.cc));
   if (o.bcc) h.push('Bcc: ' + encAddrs(o.bcc));
   h.push('Subject: ' + encWord(o.subject || ''));
+  if (o.msgId) h.push('Message-ID: ' + o.msgId);
+  if (o.readReceipt && settings.email) h.push('Disposition-Notification-To: ' + settings.email);
   if (o.inReplyTo) { h.push('In-Reply-To: ' + o.inReplyTo); h.push('References: ' + (o.references || o.inReplyTo)); }
   h.push('MIME-Version: 1.0');
   const textPart = ['Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', wrap76(utf8B64(o.body || ''))].join('\r\n');
