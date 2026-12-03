@@ -63,10 +63,11 @@ async function pullRefresh() {
     if (y0 === null) return;
     const t = e.touches[0]; dy = t.clientY - y0;
     if (!on) { if (Math.abs(t.clientX - x0) > Math.abs(dy) || dy < 8 || scrollY > 0) { if (Math.abs(t.clientX - x0) > 12 || dy < -4) y0 = null; return; } on = true; }
-    const h = dy * 0.55;
+    const h = dy * 0.55; window.__pulling = true;
     set(h, h > 70 ? 'Relâcher pour actualiser' : 'Tirer pour actualiser', h > 70);
   }, { passive: true });
   document.addEventListener('touchend', async () => {
+    setTimeout(() => { window.__pulling = false; }, 600);
     if (y0 === null || !on) { y0 = null; return; }
     y0 = null;
     if (dy * 0.55 <= 70) { set(0, '', false); return; }
@@ -119,6 +120,9 @@ if (window.visualViewport) {
   const bars = () => ['.reply-bar', '#tabbar', '#selbar'].map(s => document.querySelector(s)).filter(el => el && el.getClientRects().length && getComputedStyle(el).position === 'fixed');
   const pin = () => {
     if (!vv || vv.scale > 1.02 || typing()) return;
+    // page tirée vers le bas (actualiser) : iOS décale l'écran visible le temps de l'élastique ; mesurer à ce moment-là
+    // faisait remonter la barre au milieu. On la laisse à sa place normale et on revérifie une fois relâché.
+    if (window.__pulling || scrollY < 0 || vv.offsetTop < 0) { bars().forEach(el => { el.style.transform = ''; }); return; }
     const bottom = vv.offsetTop + vv.height;
     bars().forEach(el => {
       el.style.transform = '';

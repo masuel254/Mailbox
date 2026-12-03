@@ -793,3 +793,6 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{f
 .c-later-row{width:100%;background:none;border:none;border-bottom:1px solid var(--line);color:var(--text);text-align:left;font:inherit}
 .c-later-row .val{color:var(--accent);font-weight:700;font-size:.85rem;white-space:nowrap}
 .c-later-row.on .val{color:var(--accent)}
+
+/* Tirer pour actualiser : pas d'élastique iOS qui fait descendre toute la page (et déplaçait la barre du bas) */
+html,body{overscroll-behavior-y:none}
