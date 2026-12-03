@@ -54,8 +54,8 @@ async function loadContacts(force) {
   people.forEach(p => p.emails.forEach(e => byMail.set(e, p)));
   top.forEach(t => {
     const p = byMail.get(t.email);
-    if (p) { p.count = (p.count || 0) + t.count; p.last = Math.max(p.last || 0, t.last || 0); }
-    else people.push({ rn: null, name: t.name || '', emails: [t.email], phones: [], org: '', count: t.count, last: t.last });
+    if (p) { p.count = (p.count || 0) + t.count; p.sent = (p.sent || 0) + (t.sent || 0); p.last = Math.max(p.last || 0, t.last || 0); }
+    else people.push({ rn: null, name: t.name || '', emails: [t.email], phones: [], org: '', count: t.count, sent: t.sent || 0, last: t.last });
   });
   people.forEach(p => { if (!p.name) p.name = p.org || p.emails[0] || p.phones[0] || '(sans nom)'; p.key = p.rn || p.emails[0]; });
   LS.set('gcontacts', { at: Date.now(), list: people });
@@ -67,12 +67,12 @@ async function renderContacts() {
   const v = $('#view');
   const tab = LS.get('ctab', 'all');
   v.innerHTML = `<div class="sticky-head"><div class="top"><h1>Contacts</h1><button class="icon-btn" id="ct-new" aria-label="Nouveau contact">${ICON.plus}</button><button class="icon-btn" id="ct-ref" aria-label="Actualiser">${ICON.refresh}</button></div>
-    <div class="searchbar"><input type="search" id="ct-q" placeholder="Chercher un nom, une société, un mail" autocomplete="off" enterkeyhint="search"></div>
-    <div class="seg" id="ct-seg">${[['all', 'Tous'], ['freq', 'Fréquents'], ['fav', 'Favoris'], ['co', 'Entreprises']].map(([k, n]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+    <div class="searchbar"><input type="search" id="ct-q" placeholder="Nom, société ou adresse" autocomplete="off" enterkeyhint="search"></div>
+    <div class="seg" id="ct-seg">${[['all', 'Tous'], ['freq', 'Fréquents'], ['fav', 'Favoris'], ['co', 'Sociétés']].map(([k, n]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
     <div id="ct-list"><div class="loading">Chargement…</div></div>`;
   let list = [];
   const favs = () => new Set(LS.get('favContacts', []));
-  const row = p => `<button class="ct-row" data-k="${esc(p.key)}"><span class="av" style="background:${avColor(p.name)}">${esc(initials(p.name))}</span><span class="ct-b"><b>${esc(p.name)}</b><small>${esc(p.org && p.org !== p.name ? p.org + ' · ' : '')}${esc(p.emails[0] || p.phones[0] || '')}</small></span>${p.count ? `<span class="ct-n">${p.count} mail${p.count > 1 ? 's' : ''}</span>` : ''}${favs().has(p.key) ? '<span class="star">★</span>' : ''}</button>`;
+  const row = p => `<button class="ct-row" data-k="${esc(p.key)}"><span class="av" style="background:${avColor(p.name)}">${esc(initials(p.name))}</span><span class="ct-b"><b>${esc(p.name)}</b><small>${esc([p.org && p.org !== p.name ? p.org : '', (p.emails[0] || p.phones[0] || '') !== p.name ? p.emails[0] || p.phones[0] || '' : ''].filter(Boolean).join(' · ') || 'Sans nom enregistré')}</small></span>${p.count ? `<span class="ct-n">${p.count} mail${p.count > 1 ? 's' : ''}</span>` : ''}${favs().has(p.key) ? '<span class="star">★</span>' : ''}</button>`;
   const draw = () => {
     const q = nrm($('#ct-q').value.trim()), t = LS.get('ctab', 'all'), fv = favs();
     let l = list;
@@ -214,7 +214,7 @@ async function bdSyncContact(p, name, bday, email) {
   } catch (e) { toast('Anniversaire non ajouté : ' + e.message); return ''; }
 }
 async function deleteContact(p, onChange) {
-  if (!confirm('Supprimer définitivement « ' + (p.name || 'ce contact') + ' » de tes contacts Google ?')) return;
+  if (!await askConfirm('Supprimer définitivement « ' + (p.name || 'ce contact') + ' » de tes contacts Google ?')) return;
   try {
     await gx('https://people.googleapis.com/v1/' + p.rn + ':deleteContact', { method: 'DELETE' });
     const f = new Set(LS.get('favContacts', [])); f.delete(p.key); LS.set('favContacts', [...f]);
@@ -299,9 +299,14 @@ async function renderAgenda() {
     head(m.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) + ' – ' + addDays(m, 6).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }), addDays(d0, -7), addDays(d0, 7), 'Semaine précédente', 'Semaine suivante');
     // 7 grandes cases sur 2 colonnes : titres et heures en entier, sans avoir à toucher chaque jour
     const wk = [...Array(7)].map((_, i) => addDays(m, i));
-    const cnt = wk.map(d => (byDay.get(dayKey(d)) || []).length), total = new Set(wk.flatMap(d => byDay.get(dayKey(d)) || [])).size;
+    // événements sur plusieurs jours (vacances, stage…) : un seul bandeau au-dessus des jours au lieu d'une ligne répétée dans chaque case
+    const multi = it => it.kind !== 'bd' && (it.allDay ? it.e - it.s > 26 * 36e5 : dayKey(it.s) !== dayKey(new Date(+it.e - 1)));
+    const spans = [...new Set(wk.flatMap(d => byDay.get(dayKey(d)) || []))].filter(multi);
+    const dshort = d => d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }).replace('.', '');
+    const spanTxt = it => { const before = it.s < m, z0 = new Date(+it.e - 1), after = z0 >= addDays(m, 7); if (before && after) return 'toute la semaine'; if (after) return 'dès ' + dshort(startOfDay(it.s)); if (before) return 'jusqu’au ' + dshort(startOfDay(z0)); return dshort(startOfDay(it.s)) + ' → ' + dshort(startOfDay(z0)); };
+    const cnt = wk.map(d => (byDay.get(dayKey(d)) || []).filter(it => !multi(it)).length), total = new Set(wk.flatMap(d => byDay.get(dayKey(d)) || [])).size;
     const busy = cnt.indexOf(Math.max(...cnt)), free = wk.filter((d, i) => !cnt[i]);
-    pre = `<div class="wgrid">${wk.map(d => { const k = dayKey(d), its = byDay.get(k) || [];
+    pre = (spans.length ? `<div class="wspan">${spans.map(it => `<button class="chip-ev" style="--c:${esc(itColor(it))}" ${itAttr(it)}><b>${esc(itTitle(it))}</b> <i>${esc(spanTxt(it))}</i></button>`).join('')}</div>` : '') + `<div class="wgrid">${wk.map(d => { const k = dayKey(d), its = (byDay.get(k) || []).filter(it => !multi(it));
       return `<div class="wcard ${k === tk ? 'today' : ''}"><button class="wcard-h" data-day="${k}">${esc(d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }).replace('.', ''))}${k === tk ? ' · auj.' : ''}</button>${its.length ? its.map(it => `<button class="chip-ev" style="--c:${esc(itColor(it))}" ${itAttr(it)}>${it.allDay ? '' : `<i>${hhmm(it.s)}</i> `}${esc(itTitle(it))}</button>`).join('') : '<span class="wfree">Libre</span>'}</div>`; }).join('')}
       <div class="wcard wsum"><b>${total} événement${total > 1 ? 's' : ''}</b>${total ? `<span>${esc(wk[busy].toLocaleDateString('fr-FR', { weekday: 'long' }))} le plus chargé</span>` : ''}${free.length ? `<span>Libre : ${esc(free.map(d => d.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '')).join(', '))}</span>` : ''}</div></div>`;
   } else if (mode === 'month') {
@@ -340,7 +345,7 @@ async function renderAgenda() {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn primary" id="tt-edit">✏️ Modifier</button><button class="btn" id="tt-copy">Copier vers Google</button></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn danger" id="tt-del">🗑 Supprimer</button><button class="btn" data-close>Fermer</button></div>`);
     $('#tt-del').onclick = async () => {
-      if (!confirm('Supprimer « ' + x.title + ' » de TimeTree (' + x.cal + ') ?' + (x.recurring ? '\n\nC’est un événement qui se répète : TOUTES les occurrences seront supprimées.' : '') + '\n\nIl disparaîtra aussi pour les autres membres du calendrier.')) return;
+      if (!await askConfirm('Supprimer « ' + x.title + ' » de TimeTree (' + x.cal + ') ?' + (x.recurring ? '\n\nC’est un événement qui se répète : TOUTES les occurrences seront supprimées.' : '') + '\n\nIl disparaîtra aussi pour les autres membres du calendrier.')) return;
       const db = $('#tt-del'); db.disabled = true; db.textContent = 'Suppression…';
       try { await rapi('/timetree/delete', { method: 'POST', body: { cal: x.calId, uuid: x.uuid } }); closeSheet(); toast('Supprimé de TimeTree'); state.agCache = null; renderAgenda(); }
       catch (e) { db.disabled = false; db.textContent = '🗑 Supprimer'; toast(e.message); }
@@ -415,7 +420,7 @@ function bindWeekDrag(box, evs, items) {
   const find = b => b.dataset.ev ? items.find(i => i.kind === 'ev' && i.ev.id === b.dataset.ev) : b.dataset.tt ? items.find(i => i.kind === 'tt' && i.x.id === b.dataset.tt) : null;
   const end = () => { clearTimeout(tm); tm = null; if (ghost) ghost.remove(); ghost = null; if (over) over.classList.remove('drop'); over = null; if (drag) drag.b.classList.remove('dragging'); drag = null; };
   box.addEventListener('touchstart', e => {
-    const b = e.target.closest('.chip-ev'); if (!b || e.touches.length !== 1) return;
+    const b = e.target.closest('.chip-ev'); if (!b || b.closest('.wspan') || e.touches.length !== 1) return;
     sx = e.touches[0].clientX; sy = e.touches[0].clientY;
     tm = setTimeout(() => {
       const it = find(b); if (!it) return;
@@ -476,7 +481,7 @@ function bindAgendaSwipe(box, evs, items) {
       catch (er) { if (er.message !== 'auth') toast('Échec : ' + er.message); }
     } else if (el.dataset.tt) {
       const it = items.find(i => i.kind === 'tt' && i.x.id === el.dataset.tt); if (!it) return; const x = it.x;
-      if (x.recurring && !confirm('« ' + x.title + ' » se répète : TOUTES les occurrences seront supprimées de TimeTree, pour tous les membres. Continuer ?')) { close(); return; }
+      if (x.recurring && !await askConfirm('« ' + x.title + ' » se répète : TOUTES les occurrences seront supprimées de TimeTree, pour tous les membres. Continuer ?')) { close(); return; }
       try { await rapi('/timetree/delete', { method: 'POST', body: { cal: x.calId, uuid: x.uuid } }); ok = true; toast('« ' + x.title + ' » supprimé de TimeTree'); }
       catch (er) { toast(er.message); }
     }
@@ -662,7 +667,7 @@ function eventSheet(ev, onDone) {
     } catch (er) { b.disabled = false; b.textContent = 'Enregistrer'; if (er.message === 'auth') return; if (er.kind) { closeSheet(); openSheet('<span class="grip"></span>' + googleHelp(er, 'Agenda') + '<button class="btn" data-close>Fermer</button>'); bindHelp(); } else toast('Échec : ' + er.message); }
   };
   const del = $('#ev-del'); if (del) del.onclick = async () => {
-    if (!confirm('Supprimer « ' + (ev.summary || 'cet événement') + ' » de ton agenda ?')) return;
+    if (!await askConfirm('Supprimer « ' + (ev.summary || 'cet événement') + ' » de ton agenda ?')) return;
     try { await gx('https://www.googleapis.com/calendar/v3/calendars/primary/events/' + encodeURIComponent(ev.id), { method: 'DELETE' }); if (evRemOf('g:' + ev.id) !== null) evRemSet('g:' + ev.id, 0).catch(() => {}); state.agCache = null; closeSheet(); toast('Événement supprimé'); if (onDone) onDone(); }
     catch (er) { if (er.message !== 'auth') toast('Échec : ' + er.message); }
   };
@@ -815,7 +820,7 @@ function bdSheet(b) {
     const name = $('#bs-name').value.trim(); if (!name) { toast('Indique un nom'); return; }
     try { await rapi('/bdays', { method: 'POST', body: { id: b.id, name, type, date: $('#bs-m').value + '-' + $('#bs-d').value, year: +$('#bs-y').value || 0, extra: +$('#bs-x').value, off: $('#bs-on').value === '0', email: $('#bs-mail').value.trim(), time: $('#bs-time').value === bdDefTime() && !b.time ? '' : $('#bs-time').value } }); toast('Enregistré'); done(); } catch (e) { toast(e.message); }
   };
-  const del = $('#bs-del'); if (del) del.onclick = async () => { if (!confirm('Supprimer ' + b.name + ' ?')) return; try { await rapi('/bdays/delete', { method: 'POST', body: { id: b.id } }); toast('Supprimé'); done(); } catch (e) { toast(e.message); } };
+  const del = $('#bs-del'); if (del) del.onclick = async () => { if (!await askConfirm('Supprimer ' + b.name + ' ?')) return; try { await rapi('/bdays/delete', { method: 'POST', body: { id: b.id } }); toast('Supprimé'); done(); } catch (e) { toast(e.message); } };
   const wr = $('#bs-write'); if (wr) wr.onclick = () => { closeSheet(); location.hash = '#/compose?' + new URLSearchParams({ to: b.email, subject: 'Joyeux anniversaire !' }); };
 }
 function bdImportSheet() {

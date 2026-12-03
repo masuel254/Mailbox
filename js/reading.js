@@ -4,7 +4,7 @@
 function contactLink(name, email) {
   if (!email) return '';
   const q = 'from:' + email + ' OR to:' + email;
-  return `<a class="contact-bar" href="#/search/${encodeURIComponent(q)}"><span>👤 Tous les échanges avec <b>${esc(name || email)}</b></span><span class="chev-r" aria-hidden="true"></span></a>`;
+  return `<a class="contact-bar" href="#/search/${encodeURIComponent(q)}"><span>Tous les échanges avec <b>${esc(name || email)}</b></span><span class="chev-r" aria-hidden="true"></span></a>`;
 }
 function aiBar() {
   return settings.ai ? `<div class="ai-tools"><button class="btn" id="ai-sum">${ICON.spark}Résumer</button><button class="btn" id="ai-rep">${ICON.spark}Réponse IA</button></div><div id="ai-out"></div>` : '';
@@ -350,7 +350,7 @@ async function renderMenage() {
       catch (e) { ap.disabled = false; toast('Échec : ' + e.message); draw(); }
     };
     $('#mj-open').onclick = async () => { try { const ls = await getLabels(true); const l = ls.find(x => x.name === 'Ménage IA'); if (l) location.hash = '#/list/' + encodeURIComponent(l.id); else if (freeOn() && r.applied) location.hash = '#/list/F:MENAGE'; else toast('Le dossier est encore vide : clique d’abord sur « Ranger »'); } catch (e) { toast(e.message); } };
-    $('#mj-empty').onclick = async () => { if (!confirm('Envoyer tout le dossier « Ménage IA » à la corbeille ? (récupérable 30 jours)')) return; try { const o = await rapi('/menage/empty', { method: 'POST' }); toast(fmt(o.gmail + o.free) + ' mails envoyés à la corbeille'); } catch (e) { toast(e.message); } };
+    $('#mj-empty').onclick = async () => { if (!await askConfirm('Envoyer tout le dossier « Ménage IA » à la corbeille ? (récupérable 30 jours)')) return; try { const o = await rapi('/menage/empty', { method: 'POST' }); toast(fmt(o.gmail + o.free) + ' mails envoyés à la corbeille'); } catch (e) { toast(e.message); } };
     $('#mj-again').onclick = () => {
       openSheet(`<span class="grip"></span><h2>Relancer une analyse</h2><p style="margin:0;color:var(--muted);font-size:.85rem;line-height:1.5">Les résultats actuels sont remplacés. Les mails déjà rangés ne sont pas reproposés.</p>${accSeg()}<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><button class="btn" data-close>Annuler</button><button class="btn primary" id="mj-again-ok">Lancer</button></div>`);
       bindAcc($('#sheet'));
@@ -527,8 +527,12 @@ async function renderLabels() {
   v.innerHTML = `<div class="sticky-head"><div class="top"><h1>Dossiers</h1><button class="icon-btn" id="btn-newdir" aria-label="Nouveau dossier">${ICON.plus}</button><button class="btn tidy-btn" id="btn-tidy">Ranger</button><button class="icon-btn" id="btn-refresh" aria-label="Actualiser">${ICON.refresh}</button></div>
     <div class="searchbar"><input type="search" id="fq" placeholder="Chercher un dossier" autocomplete="off" enterkeyhint="search"></div></div>
     <div id="xfer-bar" hidden></div>
-    <a class="set-link" href="#/tasks"><span class="set-t">✅ Tâches</span><span class="set-s" id="tk-count">À faire et rappels</span><span class="chev-r" aria-hidden="true"></span></a>
-    <a class="set-link" href="#/waiting"><span class="set-t">⏳ En attente</span><span class="set-s">Sans réponse</span><span class="chev-r" aria-hidden="true"></span></a>
+    <div class="vtiles" id="vt-top">
+      <a class="vtile" href="#/tasks">${ICON.todo}<b>Tâches</b><small id="tk-count">À faire</small></a>
+      <a class="vtile" href="#/waiting">${ICON.hourglass}<b>En attente</b><small>Sans réponse</small></a>
+      <a class="vtile" href="#/list/STARRED">${ICON.flag}<b>Suivis</b><small>Marqués « Suivre »</small></a>
+      <a class="vtile" href="#/scheduled">${ICON.clock}<b>Programmés</b><small>Envois et relances</small></a>
+    </div>
     <div id="labs"><div class="loading">Chargement…</div></div>`;
   $('#btn-refresh').onclick = () => { state.folders = null; LS.del('foldersCache'); renderLabels(); };
   // Affichage instantané depuis le cache (mémoire ou appareil), puis mise à jour en arrière-plan
@@ -574,7 +578,7 @@ async function renderLabels() {
     const sep = acc === 'free' ? (items[0].delim || '/') : '/';
     const tree = buildTree(items, sep);
     const unread = [...tree.children.values()].reduce((a, n) => a + (n.total || 0), 0);
-    return `<details class="set fsec" data-sec="${acc}" ${openSecs[acc] ? 'open' : ''}><summary><span class="set-t">${dot(acc)} ${title}</span><span class="set-s">${items.length} dossier${items.length > 1 ? 's' : ''}${unread ? ' · ' + unread + ' non lu' + (unread > 1 ? 's' : '') : ''}</span><span class="chev" aria-hidden="true"></span></summary><div class="card fold">${[...tree.children.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map(n => rowHTML(n, 0, acc)).join('')}</div></details>`;
+    return `<details class="set fsec" data-sec="${acc}" ${openSecs[acc] !== false ? 'open' : ''}><summary><span class="set-t">${dot(acc)} ${title}</span><span class="set-s">${items.length} dossier${items.length > 1 ? 's' : ''}${unread ? ' · ' + unread + ' non lu' + (unread > 1 ? 's' : '') : ''}</span><span class="chev" aria-hidden="true"></span></summary><div class="card fold">${[...tree.children.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map(n => rowHTML(n, 0, acc)).join('')}</div></details>`;
   };
   // Indésirables et Corbeille : un seul accès commun Gmail + Free, sortis des listes de chaque boîte
   const nfcl = x => String(x || '').normalize('NFC').toLowerCase();
@@ -606,25 +610,25 @@ async function renderLabels() {
   const common = () => {
     const blk = g.find(isBlk) || f.find(isBlk);
     const sub = freeOn() ? 'Gmail + Free' : 'Gmail';
-    return (blk ? `<a class="set-link" href="${blk.href}"><span class="set-t">🚫 Indésirables</span><span class="set-s" id="cnt-blk">${sub + fmtN(cnt.blk)}</span><span class="chev-r" aria-hidden="true"></span></a>` : '')
-      + `<a class="set-link" href="#/list/TRASH"><span class="set-t">🗑️ Corbeille</span><span class="set-s" id="cnt-trash">${sub + fmtN(cnt.trash)}</span><span class="chev-r" aria-hidden="true"></span></a>`;
+    return `<h2 class="sec">Entretien</h2><div class="vtiles">`
+      + `<a class="vtile" href="#/list/DRAFT">${ICON.pen}<b>Brouillons</b><small>Gmail</small></a>`
+      + (LS.get('outboxN', 0) ? `<a class="vtile" href="#/outbox">${ICON.send}<b>À envoyer · ${LS.get('outboxN', 0)}</b><small>Sans réseau</small></a>` : '')
+      + `<a class="vtile" href="#/menage">${ICON.spark}<b>Ménage IA</b><small>Virer les pubs</small></a>`
+      + `<a class="vtile" href="#/blocked">${ICON.userx}<b>Bloqués</b><small>Expéditeurs</small></a>`
+      + (blk ? `<a class="vtile" href="${blk.href}">${ICON.shield}<b>Indésirables</b><small id="cnt-blk">${sub + fmtN(cnt.blk)}</small></a>` : '')
+      + `<a class="vtile" href="#/list/TRASH">${ICON.trash}<b>Corbeille</b><small id="cnt-trash">${sub + fmtN(cnt.trash)}</small></a></div>`;
   };
   const draw = q => {
     const $l = $('#labs'); if (!$l) return;
+    const vt = $('#vt-top'); if (vt) vt.hidden = !!q;
     if (q) {
       const ql = q.toLowerCase();
       const hits = all.filter(x => x.full.toLowerCase().includes(ql));
       $l.innerHTML = hits.length ? `<div class="card fold">${hits.map(x => `<a class="frow" data-k="${esc(x.key)}" href="${x.href}">${FOLD_ICON}<span class="nm">${esc(x.full.split(x.delim || '/').join(' › '))}</span>${dot(x.acc)}${nb(x.n)}${star(x.key)}</a>`).join('')}</div>` : '<div class="empty">Aucun dossier ne correspond.</div>';
     } else {
       const fv = favs.map(k => byKey.get(k)).filter(Boolean);
-      $l.innerHTML = (fv.length ? `<h2 class="sec"><span class="fav-t">★</span>Favoris</h2><div class="card fold">${fv.map(x => `<a class="frow" data-k="${esc(x.key)}" href="${x.href}">${FOLD_ICON}<span class="nm">${esc(x.full.split(x.delim || '/').join(' › '))}</span>${dot(x.acc)}${nb(x.n)}${star(x.key)}</a>`).join('')}</div>` : '<p class="fhint">Touche ☆ à côté d’un dossier pour l’épingler ici.</p>')
+      $l.innerHTML = (fv.length ? `<h2 class="sec"><span class="fav-t">★</span>Favoris</h2><div class="card fold">${fv.map(x => `<a class="frow" data-k="${esc(x.key)}" href="${x.href}">${FOLD_ICON}<span class="nm">${esc(x.full.split(x.delim || '/').join(' › '))}</span>${dot(x.acc)}${nb(x.n)}${star(x.key)}</a>`).join('')}</div>` : '')
         + section('Gmail', 'gmail', g.filter(x => !isBlk(x))) + section('Free', 'free', f.filter(x => !isBlk(x)))
-        + `<a class="set-link" href="#/list/STARRED"><span class="set-t">⭐ Suivis</span><span class="set-s">Mails marqués « Suivre »</span><span class="chev-r" aria-hidden="true"></span></a>`
-        + (LS.get('outboxN', 0) ? `<a class="set-link" href="#/outbox"><span class="set-t">📤 À envoyer · ${LS.get('outboxN', 0)}</span><span class="set-s">Sans réseau</span><span class="chev-r" aria-hidden="true"></span></a>` : '')
-        + `<a class="set-link" href="#/menage"><span class="set-t">✦ Ménage IA</span><span class="set-s">Virer les pubs</span><span class="chev-r" aria-hidden="true"></span></a>`
-        + `<a class="set-link" href="#/blocked"><span class="set-t">⛔️ Bloqués</span><span class="set-s">Expéditeurs bloqués</span><span class="chev-r" aria-hidden="true"></span></a>`
-        + `<a class="set-link" href="#/scheduled"><span class="set-t">⏱ Programmés</span><span class="set-s">Envois et relances</span><span class="chev-r" aria-hidden="true"></span></a>`
-        + `<a class="set-link" href="#/list/DRAFT"><span class="set-t">📝 Brouillons</span><span class="set-s">Gmail</span><span class="chev-r" aria-hidden="true"></span></a>`
         + common();
       $$('details.fsec', $l).forEach(d => d.addEventListener('toggle', () => { openSecs[d.dataset.sec] = d.open; LS.set('openSecs', openSecs); }));
     }

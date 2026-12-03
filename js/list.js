@@ -21,10 +21,10 @@ async function renderList(key, q) {
       <h1>${esc(showTitle)}</h1>
       <button class="icon-btn" id="btn-select" aria-label="Sélectionner plusieurs mails">${ICON.check}</button>
       <button class="icon-btn" id="btn-search" aria-label="Rechercher">${ICON.search}</button>
-      ${['INBOX', 'UNREAD'].includes(key) ? FS_CTL : `<button class="icon-btn" id="btn-refresh" aria-label="Actualiser">${ICON.refresh}</button>`}
+      ${['INBOX', 'UNREAD'].includes(key) ? '' : `<button class="icon-btn" id="btn-refresh" aria-label="Actualiser">${ICON.refresh}</button>`}
       ${['INBOX', 'UNREAD'].includes(key) ? `<a class="icon-btn" href="#/settings" aria-label="Réglages">${ICON.gear}</a>` : ''}
     </div>
-    ${['INBOX', 'UNREAD'].includes(key) ? `<div class="home-seg" role="tablist"><a role="tab" aria-selected="false" href="#/today">Aujourd’hui</a><a role="tab" aria-selected="true" class="on" href="#/list/INBOX">Tous les mails<span id="seg-n">${state.counts && state.counts.own ? ' · ' + state.counts.own : ''}</span></a></div>` : ''}
+    ${['INBOX', 'UNREAD', 'SENT'].includes(key) ? homeSeg(key === 'SENT' ? 'SENT' : 'INBOX') : ''}
     <form class="searchbar" id="searchbar" ${isSearch ? '' : 'hidden'}><input type="search" id="q" placeholder="Un mot ou une phrase" value="${esc(q || '')}" enterkeyhint="search" autocomplete="off"></form>
 
     ${(() => {
@@ -335,7 +335,7 @@ function drawList(data, plain) {
   const srch = /^(SEARCH$|S:)/.test(keyOf(state.current));
   // Recherche : du mois le plus récent au plus ancien, lus ou non, quel que soit le dossier
   if (srch) { state.dayMode = false; h += byMonth(data.items.slice().sort((a, b) => b.date - a.date), i => itemHTML(i, i.unread ? 'u' : (plain ? 'plain' : ''), i.sentByMe || isMe(i.fromEmail || '') || (i.acc === 'free' && /sent|envoy/i.test(i.folder || '')))); }
-  else if (unread.length) h += `<h2 class="sec unread">Non lus · ${unread.length}${inboxView ? '<button class="sec-btn" id="btn-readall" type="button">Tout marquer lu</button>' : ''}</h2>` + byDay(unread, i => itemHTML(i, 'u'));
+  else if (unread.length) h += `<h2 class="sec unread">Non lus${['INBOX', 'UNREAD'].includes(keyOf(state.current)) ? '' : ' · ' + unread.length}${inboxView ? '<button class="sec-btn" id="btn-readall" type="button">Tout marquer lu</button>' : ''}</h2>` + byDay(unread, i => itemHTML(i, 'u'));
   if (read.length && !srch) h += (unread.length ? '<h2 class="sec">Déjà lus</h2>' : '') + byDay(read, i => itemHTML(i, plain ? 'plain' : '', keyOf(state.current) === 'SENT'));
   if (data.next || data.freeMore) h += '<button class="more" id="more">Afficher plus</button>';
   l.innerHTML = h;
@@ -415,6 +415,7 @@ function paintCounts(n, own, cnt) {
   const b = $('#badge-inbox'); if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }
   const f = $('#fcount'); if (f) f.textContent = own ? '· ' + own : '';
   const sn = $('#seg-n'); if (sn) sn.textContent = own ? ' · ' + own : '';
+  $$('.own-n').forEach(el => { el.textContent = own ? ' · ' + own : ''; });
   if (cnt) $$('.acc-n').forEach(el => { const v = cnt[el.dataset.n] || 0; el.textContent = v ? v + ' non lu' + (v > 1 ? 's' : '') : 'à jour'; });
   state.counts = { n, own, cnt };
   if (navigator.setAppBadge) { n ? navigator.setAppBadge(n).catch(() => {}) : navigator.clearAppBadge().catch(() => {}); }

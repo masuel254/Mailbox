@@ -37,9 +37,6 @@ function renderSettings() {
     <details class="set" data-set="mbstats"><summary><span class="set-t">Boîtes mail</span><span class="set-s" id="mbs-sum">…</span><span class="chev" aria-hidden="true"></span></summary>
     <section class="card mbs-card"><div id="mbs-g"><p>Chargement…</p></div>${freeOn() ? '<div id="mbs-f"><p>Chargement…</p></div>' : ''}</section></details>
     <a class="set-link" href="#/guide"><span class="set-t">📖 Guide d'utilisation</span><span class="set-s">Gestes, dossiers, IA…</span><span class="chev-r" aria-hidden="true"></span></a>
-    <a class="set-link" id="s-junk" href="#/labels"><span class="set-t">Voir les mails indésirables</span><span class="set-s">${freeOn() ? 'Gmail + Free' : 'Gmail'}</span><span class="chev-r" aria-hidden="true"></span></a>
-    <details class="set" data-set="blocked"><summary><span class="set-t">Voir les expéditeurs bloqués</span><span class="set-s" id="s-blk-n"></span><span class="chev" aria-hidden="true"></span></summary>
-    <section class="card" id="s-blocked"><p>Chargement…</p></section></details>
     <details class="set" data-set="accounts"><summary><span class="set-t">Comptes</span><span class="set-s">${connected ? '<i style="background:var(--gmail)"></i>Gmail' : 'Gmail non connecté'}${freeOn() ? ' <i style="background:var(--free)"></i>Free' : ''}</span><span class="chev" aria-hidden="true"></span></summary>
     <section class="card">
       <h3><span class="dot" style="background:var(--gmail)"></span>Gmail<span class="st" style="color:${connected ? 'var(--ok)' : 'var(--muted)'}">${connected ? 'Connecté' : 'Non connecté'}</span></h3>
@@ -107,7 +104,6 @@ function renderSettings() {
   else if (perm === 'denied') { bs.textContent = 'Refusée. Réglages de l’iPhone › Notifications › Mail lisible › Autoriser.'; bb.hidden = true; }
   else if (perm === 'absent' || !navigator.setAppBadge) { bs.textContent = 'Non disponible sur cet appareil (iOS 16.4 minimum).'; bb.hidden = true; }
   bb.onclick = async () => { try { const r = await Notification.requestPermission(); if (r === 'granted') { await updateBadge(); toast('Pastille activée'); } renderSettings(); } catch (e) { toast('Autorisation impossible'); } };
-  renderBlocked($('#s-blocked'));
   mailboxStats();
   renderRelay();
   $('#s-upd').onclick = async () => {
@@ -152,7 +148,7 @@ async function renderRelay() {
     if (st.free) {
       freeBox.innerHTML = `<h3><span class="dot" style="background:var(--free)"></span>Free<span class="st" style="color:var(--ok)">Connecté</span></h3><p>${esc(st.free.email)}</p><p>Mot de passe chiffré sur ton serveur, jamais sur cet iPhone ni sur GitHub.</p><button class="btn" id="s-free-off">Retirer le compte Free</button>`;
       if (settings.freeEmail !== st.free.email) { settings.freeEmail = st.free.email; saveSettings(); }
-      $('#s-free-off').onclick = async () => { if (!confirm('Retirer le compte Free de l’appli ?')) return; try { await rapi('/free/account', { method: 'DELETE' }); settings.freeEmail = ''; saveSettings(); state.lists = {}; renderSettings(); } catch (e) { toast(e.message); } };
+      $('#s-free-off').onclick = async () => { if (!await askConfirm('Retirer le compte Free de l’appli ?')) return; try { await rapi('/free/account', { method: 'DELETE' }); settings.freeEmail = ''; saveSettings(); state.lists = {}; renderSettings(); } catch (e) { toast(e.message); } };
     } else {
       freeBox.innerHTML = `<h3><span class="dot" style="background:var(--free)"></span>Free<span class="st" style="color:var(--muted)">À configurer</span></h3>
         <label class="f">Adresse Free<input id="s-fmail" type="email" inputmode="email" autocomplete="username" autocapitalize="off" placeholder="identifiant@free.fr"></label>
@@ -174,7 +170,7 @@ async function renderRelay() {
     if (!relayOn() || !st) { tb.innerHTML = head('var(--muted)', 'Relais requis') + '<p>Connecte d’abord le serveur relais pour afficher tes calendriers TimeTree dans l’Agenda.</p>'; return; }
     if (st.timetree) {
       tb.innerHTML = head('var(--ok)', 'Connecté') + `<p>${esc(st.timetree.email)}</p><p>Lecture seule : tes événements TimeTree s’affichent dans l’Agenda, relus toutes les 15 min. Connexion non officielle, elle peut cesser de marcher si TimeTree change son site.</p><button class="btn" id="s-tt-off">Retirer TimeTree</button>`;
-      $('#s-tt-off').onclick = async () => { if (!confirm('Retirer TimeTree de l’appli ?')) return; try { await rapi('/timetree/account', { method: 'DELETE' }); state.agCache = null; renderSettings(); } catch (e) { toast(e.message); } };
+      $('#s-tt-off').onclick = async () => { if (!await askConfirm('Retirer TimeTree de l’appli ?')) return; try { await rapi('/timetree/account', { method: 'DELETE' }); state.agCache = null; renderSettings(); } catch (e) { toast(e.message); } };
     } else {
       tb.innerHTML = head('var(--muted)', 'À configurer') + `
         <label class="f">Mail TimeTree<input id="s-ttmail" type="email" inputmode="email" autocomplete="username" autocapitalize="off"></label>

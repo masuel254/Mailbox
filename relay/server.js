@@ -990,7 +990,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.28.0';
+const RELAY_V = '4.29.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -1102,7 +1102,7 @@ function scheduleBadgeSync() {
 function poll() { if (!pollP) pollP = pollOnce().finally(() => { pollP = null; }); return pollP; }
 /* ---------- Carnet des correspondants (pour « tous les échanges avec … ») ---------- */
 const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-function addContact(raw, ts) {
+function addContact(raw, ts, sent) {
   const m = String(raw || '').match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/) || [null, '', raw];
   const email = String(m[2] || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return;
@@ -1110,7 +1110,7 @@ function addContact(raw, ts) {
   if (me.includes(email) || /no-?reply|ne-?pas-?repondre|mailer-daemon|notification/i.test(email)) return;
   const c = S.contacts.list[email] || (S.contacts.list[email] = { n: '', c: 0, t: 0 });
   if (m[1] && m[1].trim() && !c.n) c.n = m[1].trim().slice(0, 80);
-  c.c++; c.t = Math.max(c.t, ts || 0);
+  c.c++; c.t = Math.max(c.t, ts || 0); if (sent) c.s = (c.s || 0) + 1;
 }
 let contactsBusy = false;
 let contactsRetryAt = 0;
@@ -1118,7 +1118,7 @@ async function buildContacts() {
   // Lecture lourde (jusqu'à 3 000 en-têtes) : jamais pendant une pause Gmail, et pas plus d'un essai par demi-heure après un échec
   if (contactsBusy || gPaused() || Date.now() < contactsRetryAt) return; contactsBusy = true;
   const old = S.contacts;
-  S.contacts = { list: {}, at: 0 };
+  S.contacts = { list: {}, at: 0, v: 2 };
   try {
     if (S.gmail) {
       for (const [q, hs] of [['in:sent', ['To', 'Cc']], ['-in:sent -category:promotions -category:social', ['From']]]) {
@@ -1127,7 +1127,7 @@ async function buildContacts() {
         for (let i = 0; i < ids.length; i += 4) {
           if (gPaused()) throw new Error('Gmail en pause, carnet repoussé');
           await Promise.all(ids.slice(i, i + 4).map(id => gapi('messages/' + id + '?format=metadata' + hs.map(h => '&metadataHeaders=' + h).join('')).then(m => {
-            (m.payload.headers || []).forEach(h => String(h.value).split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).forEach(a => addContact(a, +m.internalDate)));
+            (m.payload.headers || []).forEach(h => String(h.value).split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).forEach(a => addContact(a, +m.internalDate, q === 'in:sent')));
           }).catch(() => {})));
           await pause(150);
         }
@@ -1141,7 +1141,7 @@ async function buildContacts() {
           const n = client.mailbox.exists || 0; if (!n) continue;
           for await (const m of client.fetch(Math.max(1, n - 1500) + ':*', { envelope: true, internalDate: true })) {
             const e = m.envelope || {}, ts = +new Date(m.internalDate || e.date);
-            (folder === f.sent ? (e.to || []).concat(e.cc || []) : (e.from || [])).forEach(a => addContact((a.name ? '"' + a.name + '" ' : '') + '<' + a.address + '>', ts));
+            (folder === f.sent ? (e.to || []).concat(e.cc || []) : (e.from || [])).forEach(a => addContact((a.name ? '"' + a.name + '" ' : '') + '<' + a.address + '>', ts, folder === f.sent));
           }
         } finally { lock.release(); }
       }
@@ -2074,7 +2074,8 @@ const routes = {
   'GET /contacts/top': async q => {
     if (!S.contacts || !S.contacts.at) { buildContacts(); return { building: true, items: [] }; }
     const n = Math.min(+q.get('n') || 400, 1000);
-    return { items: Object.entries(S.contacts.list).map(([email, c]) => ({ email, name: c.n || '', count: c.c, last: c.t })).sort((a, b) => b.count - a.count).slice(0, n) };
+    if (S.contacts.v !== 2) buildContacts();  // carnet d'avant 4.29 : sans le nombre de mails envoyés, refait une fois
+    return { items: Object.entries(S.contacts.list).map(([email, c]) => ({ email, name: c.n || '', count: c.c, sent: c.s || 0, last: c.t })).sort((a, b) => b.count - a.count).slice(0, n) };
   },
   'POST /ai/event': async (q, b) => aiCall('Tu repères un rendez-vous, une réunion, un appel ou un événement daté proposé ou confirmé dans un mail adressé à Samuel. Date du jour : ' + (b.today || '') + '. Réponds UNIQUEMENT en JSON {"found":true|false,"title":"titre court, 6 mots max","start":"AAAA-MM-JJTHH:MM","end":"AAAA-MM-JJTHH:MM ou null","allDay":true|false,"location":"lieu ou visio ou vide","note":"une phrase de contexte"}. Si aucune date ou heure précise n’est proposée, found=false. Si seule la date est connue, allDay=true. Durée par défaut 1 h.', 'Objet : ' + (b.subject || '') + '\nDe : ' + (b.from || '') + '\n\n' + String(b.text || '').slice(0, 6000), 400),
   'GET /tasks': async () => ({ tasks: S.tasks || [] }),

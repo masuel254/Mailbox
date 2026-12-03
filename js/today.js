@@ -60,11 +60,11 @@ async function renderToday(force, quiet) {
   const first = String(settings.myName || '').trim();
   if (!quiet || !$('#td')) v.innerHTML = `<div class="sticky-head"><div class="top"><div class="td-hello"><h1>${esc(hello + (first ? ' ' + first : ''))}</h1><small>${esc(now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</small></div>
       <button class="icon-btn" id="btn-refresh" aria-label="Actualiser">${ICON.refresh}</button><a class="icon-btn" href="#/settings" aria-label="Réglages">${ICON.gear}</a></div>
-      <div class="home-seg" role="tablist"><a role="tab" aria-selected="true" class="on" href="#/today">Aujourd’hui</a><a role="tab" aria-selected="false" href="#/list/INBOX">Tous les mails<span id="seg-n"></span></a></div></div>
-    <div id="td"><div class="td-brief" id="td-brief"><b>✦ En bref</b><span class="td-load">Je prépare ta journée…</span></div>
+      ${homeSeg('today')}</div>
+    <div id="td">${(() => { const sn = LS.get('todaySnap', null); return sn && sn.d === dayKey(now) && sn.h ? sn.h : `<div class="td-brief" id="td-brief"><b>✦ En bref</b><span class="td-load">Je prépare ta journée…</span></div>
     <h2 class="sec" id="td-mh">À traiter</h2><div class="card td-card" id="td-mails"><div class="loading">Chargement…</div></div>
     <h2 class="sec"><span>Agenda du jour</span><a class="sec-btn" href="#/agenda">Semaine</a></h2><div class="card td-card" id="td-ag"><div class="loading">Chargement…</div></div>
-    <div id="td-wait"></div><div id="td-snz"></div></div>`;
+    <div id="td-wait"></div><div id="td-snz"></div>`; })()}</div>`;
   const rb = $('#btn-refresh'); if (rb) rb.onclick = () => renderToday(true);
   const sn = $('#seg-n'); if (sn && state.counts && state.counts.own) sn.textContent = ' · ' + state.counts.own;
   state.listCtx = null; state.current = 'today';
@@ -130,7 +130,9 @@ async function renderToday(force, quiet) {
   if (!$('#td')) return;
   if (!resume) { const parts = []; parts.push(pick.length ? pick.length + ' mail' + (pick.length > 1 ? 's' : '') + ' à traiter' : 'Aucun mail important en attente'); const timed = ag.filter(x => !x.allDay); if (ag.length) parts.push(ag.length + ' événement' + (ag.length > 1 ? 's' : '') + ' aujourd’hui' + (timed.length ? ', le premier à ' + hm(timed[0].s) : '')); if (wait.length) parts.push(wait.length + ' mail' + (wait.length > 1 ? 's' : '') + ' sans réponse'); resume = parts.join(' · ') + '.'; }
   $('#td-brief').innerHTML = `<b>✦ En bref</b><span>${esc(resume)}</span>`;
-  $('#td-mh').innerHTML = `<span>À traiter${pick.length ? ' · ' + pick.length : ''}</span>${mails.length > pick.length ? `<a class="sec-btn" href="#/list/UNREAD">Tous les non lus · ${mails.length}</a>` : ''}`;
+  $('#td-mh').innerHTML = `<span>À traiter${pick.length ? ' · ' + pick.length : ''}</span>${mails.length > pick.length ? `<a class="sec-btn" href="#/list/UNREAD">Tous les non lus<span class="own-n">${state.counts && state.counts.own ? ' · ' + state.counts.own : ''}</span></a>` : ''}`;
   state.showAcc = freeOn(); state.dayMode = false;
   $('#td-mails').innerHTML = pick.length ? pick.map(x => { let h = itemHTML(x.m, 'u'); if (x.tag) h = h.replace('<span class="chips">', `<span class="chips"><span class="chip tagc">${esc(x.tag)}</span>`); return h; }).join('') : '<div class="empty small">Rien qui attende une réponse de ta part.</div>';
+  // Ouverture instantanée la prochaine fois : le dernier écran du jour est gardé sur l'iPhone, puis remis à jour en arrière-plan
+  try { LS.set('todaySnap', { d: dayKey(now), h: $('#td').innerHTML }); } catch (e) {}
 }

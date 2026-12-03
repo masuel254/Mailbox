@@ -334,7 +334,7 @@ function addrSuggest(input, onPick) {
       return;
     }
     box.className = 'sugg';
-    (await pool()).forEach(p => p.emails.forEach(e => { if (got.has(e)) return; const n = nz(p.name), em = nz(e); const sc = n.startsWith(cur) || em.startsWith(cur) ? 3 : n.split(/\s+/).some(w => w.startsWith(cur)) ? 2 : n.includes(cur) || em.includes(cur) ? 1 : 0; if (sc) res.push({ p, e, sc: sc * 1000 + (p.count || 0) + ((p.last || 0) > Date.now() - 90 * 864e5 ? 50 : 0) }); }));
+    (await pool()).forEach(p => p.emails.forEach(e => { if (got.has(e)) return; const n = nz(p.name), em = nz(e); const sc = n.startsWith(cur) || em.startsWith(cur) ? 3 : n.split(/\s+/).some(w => w.startsWith(cur)) ? 2 : n.includes(cur) || em.includes(cur) ? 1 : 0; if (sc) res.push({ p, e, sc: sc * 1000 + (p.sent || 0) * 5 + (p.count || 0) + ((p.last || 0) > Date.now() - 90 * 864e5 ? 50 : 0) }); }));
     res.sort((a, b) => b.sc - a.sc);
     const top = res.slice(0, 6);
     box.hidden = !top.length;
@@ -355,9 +355,12 @@ function addrSuggest(input, onPick) {
 const fmtRecipient = (name, e) => name && name !== e ? '"' + String(name).replace(/"/g, '') + '" <' + e + '>' : e;
 const firstName = n => { n = String(n || ''); return n.includes('@') ? n.split('@')[0] : n.split(/\s+/)[0]; };
 // Contacts les plus utiles : souvent écrits et récemment
+// Les gens à qui tu écris (d'après tes envois) passent avant ceux qui t'écrivent : une newsletter ne remonte plus
 function frequentContacts(list, skip, n) {
-  const now = Date.now(), out = [];
-  list.forEach(p => { const e = (p.emails || [])[0]; if (!e || (skip && skip.has(e)) || isMe(e) || /no-?reply|noreply|notification|newsletter|ne-pas-repondre/i.test(e)) return; out.push({ name: p.name, e, sc: (p.count || 0) + ((p.last || 0) > now - 60 * 864e5 ? 20 : 0) }); });
+  const now = Date.now(), out = [], sentAny = list.some(p => p.sent);
+  list.forEach(p => { const e = (p.emails || [])[0]; if (!e || (skip && skip.has(e)) || isMe(e) || bulkAddr(e)) return;
+    if (sentAny && !p.sent) return;
+    out.push({ name: p.name, e, sc: (p.sent || 0) * 5 + (p.count || 0) + ((p.last || 0) > now - 60 * 864e5 ? 20 : 0) }); });
   return out.sort((a, b) => b.sc - a.sc).slice(0, n);
 }
 /* Carnet d'adresses : recherche, plusieurs choix, ajout d'un coup dans « À » */

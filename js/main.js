@@ -82,7 +82,13 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 setTimeout(() => { if (!LS.get('tipGestures', false) && (location.hash || '').match(/#\/(list|today)/)) { LS.set('tipGestures', true); toast('Astuce : appui long sur un mail ou un dossier pour voir toutes ses actions', { label: 'OK', run: () => {} }); } }, 2500);
 onNetChange();
 // Bouton « Plus » d'un mail : déplie les autres actions sur place, sans nouvelle fenêtre
-document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#t-more'); if (!b) return; const m = $('#tb-more'); if (!m) return; m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); b.lastChild.textContent = m.hidden ? 'Plus' : 'Moins'; });
+// « Plus » dans un mail : les actions rares s'ouvrent dans une feuille ; chaque bouton y déclenche le vrai bouton caché du mail
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('#t-more'); if (!b) return; const m = $('#tb-more'); if (!m) return;
+  const sub = ($('.thread-title') || {}).textContent || '';
+  openSheet(`<span class="grip"></span><h2 class="am-t">Autres actions</h2>${sub ? `<p class="fhint am-s">${esc(sub)}</p>` : ''}<div class="amenu">${$$('button', m).map(x => `<button class="btn ${x.className}" data-px="${x.id}" ${x.getAttribute('aria-pressed') ? 'aria-pressed="' + x.getAttribute('aria-pressed') + '"' : ''}>${x.innerHTML}</button>`).join('')}</div>`);
+  $$('#sheet [data-px]').forEach(x => x.onclick = ev => { ev.stopPropagation(); const id = x.dataset.px; closeSheet(); setTimeout(() => { const t = document.getElementById(id); if (t) t.click(); }, 0); });
+});
 // Relais pas à jour : bandeau avec la commande à copier (sinon certaines fonctions échouent sans explication)
 async function checkRelayVersion() {
   if (!relayOn() || !navigator.onLine) return;

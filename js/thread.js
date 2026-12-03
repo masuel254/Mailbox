@@ -68,20 +68,21 @@ async function renderThread(id) {
     ${labels.has('TRASH') ? trashBar(1) : keepBar([...labels].map(l => l === 'SPAM' ? 'SPAM' : (labelById(l) || {}).name || ''))}
     ${unsubH ? '<div class="unsub-bar"><span>Mail de liste de diffusion</span><button class="btn" id="t-unsub">Se désabonner</button></div>' : ''}
     <div class="toolbar">
-      <button id="t-trash">${ICON.trash}Supprimer</button>
-      <button id="t-unread">${ICON.unread}Non lu</button>
-      ${mineLast ? `<button id="t-wait" class="${waitOf({ threadId: id.split('.')[0] }) ? 'on' : ''}">${ICON.clock}${waitOf({ threadId: id.split('.')[0] }) ? 'Attendue' : 'J’attends'}</button>` : `<button id="t-block">${ICON.block}Bloquer</button>`}
-      <button id="t-label">${ICON.tag}Classer</button>
-      <button id="t-more" aria-expanded="false" aria-controls="tb-more">${ICON.plus}Plus</button>
-    </div>
-    <div class="toolbar tb-more" id="tb-more" hidden>
       <button id="t-archive">${ICON.archive}Archiver</button>
-      <button id="t-clean">${ICON.trash}Tous ses mails</button>
-      <button id="t-keep">${ICON.archive}Toujours garder</button>
+      <button id="t-trash">${ICON.trash}Supprimer</button>
+      ${mineLast ? `<button id="t-wait" class="${waitOf({ threadId: id.split('.')[0] }) ? 'on' : ''}">${ICON.clock}${waitOf({ threadId: id.split('.')[0] }) ? 'Attendue' : 'J’attends'}</button>` : `<button id="t-snooze">${ICON.clock}Plus tard</button>`}
+      <button id="t-label">${ICON.tag}Classer</button>
+      <button id="t-more" aria-haspopup="dialog" aria-label="Autres actions">${ICON.dots}Plus</button>
+    </div>
+    <div class="tb-more" id="tb-more" hidden>
+      <button id="t-unread">${ICON.unread}Non lu</button>
+      ${mineLast ? `<button id="t-snooze">${ICON.clock}Plus tard</button>` : ''}
       <button id="t-star" aria-pressed="${starred}">${starred ? ICON.starOn : ICON.star}${starred ? 'Suivi' : 'Suivre'}</button>
       <button id="t-todo">${ICON.todo}À faire</button>
-      <button id="t-snooze">${ICON.clock}Plus tard</button>
       <button id="t-cal">${ICON.cal}Agenda</button>
+      <button id="t-keep" class="am-wide">${ICON.archive}Toujours garder</button>
+      <button id="t-clean" class="am-wide">${ICON.trash}Tous ses mails</button>
+      ${mineLast ? '' : `<button id="t-block" class="am-wide danger">${ICON.block}Bloquer l’expéditeur</button>`}
     </div>
     ${aiBar()}
     <div id="msgs" class="${msgs.length === 1 ? 'solo' : ''}"></div>
@@ -138,6 +139,7 @@ async function renderFree(folder, uid) {
   setLocal([id], { unread: false });
   if (!m.seen) { rapi('/free/flags', { method: 'POST', body: { folder, uids: [uid], seen: true } }).then(() => { ixTell([id], 'read'); badgeNow(1); }).catch(e => { if (isNetErr(e)) queueAction({ t: 'fflags', body: { folder, uids: [uid], seen: true } }); }); patchCached(id, i => Object.assign({}, i, { unread: false })); }
   state.freeMsg = m;
+  const fMine = isMe(m.from.email) || /^(sent|envoy|[ée]l[ée]ments envoy)/i.test(folder.split(/[/.]/).pop());
   v.innerHTML = `
     <div class="top th-top"><a class="back" href="#" id="back">${ICON.back}Retour</a><button class="icon-btn flag-btn ${m.flagged ? 'on' : ''}" id="t-flag" aria-pressed="${!!m.flagged}" aria-label="${m.flagged ? 'Ne plus suivre' : 'Suivre ce mail'}">${m.flagged ? ICON.flagOn : ICON.flag}</button>${FS_CTL}</div>
     ${senderTop(m.from.name || m.from.email, m.from.email, (m.to || '') + (m.cc ? ', ' + m.cc : ''), m.date, 1)}
@@ -147,19 +149,20 @@ async function renderFree(folder, uid) {
     ${isTrashFolder(folder) ? trashBar(1) : keepBar([folder.normalize('NFC').split(/[/.]/).pop()])}
     ${m.unsub ? '<div class="unsub-bar"><span>Mail de liste de diffusion</span><button class="btn" id="t-unsub">Se désabonner</button></div>' : ''}
     <div class="toolbar">
-      <button id="t-trash">${ICON.trash}Supprimer</button>
-      <button id="t-unread">${ICON.unread}Non lu</button>
-      ${isMe(m.from.email) || /^(sent|envoy|[ée]l[ée]ments envoy)/i.test(folder.split(/[/.]/).pop()) ? `<button id="t-wait" class="${waitOf({ uid, folder, messageId: m.messageId }) ? 'on' : ''}">${ICON.clock}${waitOf({ uid, folder, messageId: m.messageId }) ? 'Attendue' : 'J’attends'}</button>` : `<button id="t-block">${ICON.block}Bloquer</button>`}
-      <button id="t-fmove">${ICON.tag}Classer</button>
-      <button id="t-more" aria-expanded="false" aria-controls="tb-more">${ICON.plus}Plus</button>
-    </div>
-    <div class="toolbar tb-more" id="tb-more" hidden>
       <button id="t-archive">${ICON.archive}Archiver</button>
-      <button id="t-clean">${ICON.trash}Tous ses mails</button>
-      <button id="t-keep">${ICON.archive}Toujours garder</button>
+      <button id="t-trash">${ICON.trash}Supprimer</button>
+      ${fMine ? `<button id="t-wait" class="${waitOf({ uid, folder, messageId: m.messageId }) ? 'on' : ''}">${ICON.clock}${waitOf({ uid, folder, messageId: m.messageId }) ? 'Attendue' : 'J’attends'}</button>` : `<button id="t-snooze">${ICON.clock}Plus tard</button>`}
+      <button id="t-fmove">${ICON.tag}Classer</button>
+      <button id="t-more" aria-haspopup="dialog" aria-label="Autres actions">${ICON.dots}Plus</button>
+    </div>
+    <div class="tb-more" id="tb-more" hidden>
+      <button id="t-unread" class="${fMine ? '' : 'am-wide'}">${ICON.unread}Non lu</button>
+      ${fMine ? `<button id="t-snooze">${ICON.clock}Plus tard</button>` : ''}
       <button id="t-todo">${ICON.todo}À faire</button>
-      <button id="t-snooze">${ICON.clock}Plus tard</button>
       <button id="t-cal">${ICON.cal}Agenda</button>
+      <button id="t-keep" class="am-wide">${ICON.archive}Toujours garder</button>
+      <button id="t-clean" class="am-wide">${ICON.trash}Tous ses mails</button>
+      ${fMine ? '' : `<button id="t-block" class="am-wide danger">${ICON.block}Bloquer l’expéditeur</button>`}
     </div>
     ${aiBar()}
     <div id="msgs" class="solo"><article class="msg"><div class="msg-head" style="cursor:default">

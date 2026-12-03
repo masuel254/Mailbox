@@ -93,13 +93,13 @@ const GUIDE = [
   ['☀️', 'Aujourd’hui et gestes', `
     <p>Reçus s'ouvre sur <b>Aujourd’hui</b> : un résumé « En bref », les mails qui attendent vraiment une réponse, l'agenda du jour, les mails envoyés restés sans réponse (bouton <b>Relancer</b>) et ceux mis de côté qui reviennent. <b>Tous les mails</b>, en haut, donne la réception complète. Réglages › Affichage : ton prénom et l'écran d'ouverture.</p>
     <p><b>Tirer vers le bas</b> actualise n'importe quelle liste. La réception se met aussi à jour toute seule dès qu'un mail arrive ou est lu ailleurs.</p>
-    <p><b>Appui long</b> sur un mail : toutes ses actions (lu, suivre, plus tard, archiver, classer dans le dossier habituel en un geste, supprimer, bloquer, tous les mails de l'expéditeur, sélection multiple). Sur un dossier : ouvrir, déplacer, supprimer. Dans l'agenda (Semaine) : appui long sur un événement puis glisser sur un autre jour pour le déplacer.</p>
+    <p><b>Appui long</b> sur un mail : toutes ses actions (lu, suivre, plus tard, archiver, classer dans le dossier habituel en un geste, supprimer, bloquer, tous les mails de l'expéditeur, sélection multiple). Sur un dossier : ouvrir, déplacer, supprimer. Dans l'agenda (Semaine) : appui long sur un événement puis glisser sur un autre jour pour le déplacer. Un événement sur plusieurs jours (vacances, stage) s'affiche en un seul bandeau au-dessus des jours.</p>
     <p>Dans un mail : <b>A−</b> / <b>A+</b> en haut pour la taille du texte, <b>Texte seul</b> sous les newsletters lourdes, <b>Tous ses mails</b> pour tout supprimer d'un expéditeur (et se désabonner).</p>
-    <p>Écrire : destinataires proposés dès 2 lettres, brouillon enregistré à chaque frappe, signature (Réglages), <b>Envoyer plus tard</b> et <b>Relance si pas de réponse</b>. Tout ce qui est programmé : Dossiers › Programmés et relances.</p>`],
+    <p>Écrire : champ À vide, l'appli propose les gens à qui tu écris le plus souvent (jamais les pubs ni les lettres d'info) ; destinataires proposés dès 2 lettres, brouillon enregistré à chaque frappe, signature (Réglages), <b>Envoyer plus tard</b> et <b>Relance si pas de réponse</b>. Tout ce qui est programmé : Dossiers › Programmés et relances.</p>`],
   ['👋', 'Prise en main', `
     <p>MailBox réunit <b>Gmail</b> (pastille bleue) et <b>Free</b> (pastille rose) dans une seule appli, plus lisible que Gmail.</p>
-    <p>En bas : <b>Reçus</b>, <b>Envoyés</b>, <b>Agenda</b>, <b>Écrire</b>, <b>Contacts</b>, <b>Dossiers</b>. Les envois Gmail et Free sont réunis dans Envoyés, les <b>Réglages</b> derrière la roue dentée en haut de Reçus. Le chiffre sur Reçus et sur l'icône de l'iPhone est le nombre de mails non lus.</p>
-    <p>Un mail <b>non lu</b> a un cadre jaune et un rond jaune plein. Les mails sont groupés par jour (Aujourd’hui, Hier, Mardi 17 novembre…), avec l’heure à droite. Un mail <b>lu</b> est simplement en gris. L'étiquette <b>Gmail</b> ou <b>Free</b> en bas à droite indique la boîte.</p>
+    <p>En bas : <b>Reçus</b>, <b>Agenda</b>, <b>Écrire</b>, <b>Contacts</b>, <b>Dossiers</b>. En haut de Reçus : <b>Aujourd’hui</b>, <b>Tous les mails</b> et <b>Envoyés</b> (envois Gmail et Free réunis). Les <b>Réglages</b> sont derrière la roue dentée en haut de Reçus ; la taille du texte se règle dans Réglages › Affichage ou avec A− / A+ dans un mail. Le chiffre sur Reçus et sur l'icône de l'iPhone est le nombre de mails non lus.</p>
+    <p>Un mail <b>non lu</b> est en gras, sur un fond un peu plus clair, avec un rond jaune. Les mails sont groupés par jour (Aujourd’hui, Hier, Mardi 17 novembre…), avec l’heure à droite. Un mail <b>lu</b> est simplement en gris. L'étiquette <b>Gmail</b> ou <b>Free</b> en bas à droite indique la boîte.</p>
     <div class="tip">Les mots de passe ne sont jamais dans l'appli ni sur GitHub : Gmail passe par Google, Free par ton serveur, chiffré.</div>`],
   ['👆', 'Les gestes', `
     <div class="gges"><span>← court<br><b>Supprimer</b></span><span>←← jusqu'au bord<br><b>Bloquer</b></span><span>→<br><b>Lu / non lu</b></span></div>
@@ -111,7 +111,7 @@ const GUIDE = [
     <p>Les onglets <b>Tous / Gmail / Free</b> filtrent par boîte, avec le nombre de non lus de chacune. Le bouton <b>Non lus</b> n'affiche que ceux-là.</p>
     <p><b>Tout marquer lu</b> (à droite de « Non lus ») passe toute la boîte en lu, avec Annuler.</p>
     <p>Une 📎 dans la liste signale un mail avec pièce jointe ; dans le mail, les pièces jointes s’affichent en cartes en haut, avant le texte, avec <b>Ouvrir</b>.</p>
-    <p>Dans un mail : <b>Répondre</b>, <b>À tous</b>, <b>Transférer</b>, <b>Classer</b>, <b>Archiver</b>, <b>Bloquer</b>, <b>Suivre</b> (étoile). Les citations des anciens messages sont repliées.</p>
+    <p>Dans un mail, la barre d'actions : <b>Archiver</b>, <b>Supprimer</b>, <b>Plus tard</b> (ou <b>J’attends</b> sur un mail que tu as envoyé), <b>Classer</b> et <b>⋯ Plus</b>, qui ouvre les autres : Non lu, Suivre, À faire, Agenda, Toujours garder, Tous ses mails, <b>Bloquer l’expéditeur</b>. En bas : <b>Répondre</b>, <b>À tous</b>, <b>Transférer</b>. Les citations des anciens messages sont repliées.</p>
     <p><b>Se désabonner</b> : sur une newsletter, une barre en haut du mail permet de se désinscrire en un appui.</p>
     <p>Réglages › Affichage › <b>Principal seulement</b> masque Promotions, Réseaux sociaux, etc. de la réception et du compteur.</p>`],
   ['✍️', 'Écrire', `
@@ -120,11 +120,11 @@ const GUIDE = [
   ['⛔', 'Bloquer et indésirables', `
     <p>Bloquer range automatiquement <b>tous les mails de la marque</b> (ex. toutes les adresses @aliexpress.com) dans « Indésirables », côté Gmail et Free : <b>pas de notification, pas de pastille</b>.</p>
     <p>Glisse un mail vers la gauche : les boutons <b>Bloquer</b> et <b>Supprimer</b> apparaissent. Glisser jusqu’au bout supprime seulement, sans bloquer.</p>
-    <p>Réglages › <b>Voir les mails indésirables</b> : taille occupée et <b>Tout supprimer</b> (vers la corbeille).</p>
-    <p>Réglages › <b>Voir les expéditeurs bloqués</b> : tri par date ou A → Z, <b>Débloquer</b>, et « Regrouper par marque ».</p>
+    <p>Dossiers › <b>Indésirables</b> : taille occupée et <b>Tout supprimer</b> (vers la corbeille).</p>
+    <p>Dossiers › <b>Bloqués</b> : tri par date ou A → Z, <b>Débloquer</b>, et « Regrouper par marque ».</p>
     <div class="tip">Une adresse Gmail, Hotmail, Free… est bloquée seule, jamais tout le domaine.</div>`],
   ['📁', 'Dossiers', `
-    <p>Gmail et Free sont rangés en accordéons. La flèche jaune déplie les sous-dossiers. Le chiffre est le nombre de non lus.</p>
+    <p>En haut, quatre tuiles : <b>Tâches</b>, <b>En attente</b>, <b>Suivis</b>, <b>Programmés</b>. Puis tes dossiers Gmail et Free (dépliés ; touche le titre pour replier). En bas, <b>Entretien</b> : Brouillons, Ménage IA, Bloqués, Indésirables, Corbeille. La flèche jaune déplie les sous-dossiers. Le chiffre est le nombre de non lus.</p>
     <p><b>☆</b> épingle un dossier dans les Favoris, en haut. <b>Chercher un dossier</b> filtre par nom.</p>
     <p><b>＋</b> crée un dossier (Gmail ou Free, au premier niveau ou dans un autre).</p>
     <p>Un dossier « thème » (ex. Maison) affiche ses sous-dossiers en haut : ses mails sont dedans.</p>
@@ -145,7 +145,7 @@ const GUIDE = [
     <p><b>Résumer</b> (en haut d’un mail) : résumé, points clés, suivi de l’échange (qui a dit quoi, quand), engagements et échéances. Chaque échéance a un bouton <b>+ Tâche</b>.</p>
     <p>Tu peux aussi écrire dans la loupe « tous les échanges avec les Aciers du Littoral » : l’appli retrouve l’adresse dans le carnet de tes correspondants (construit sur ton serveur à partir de tes mails) et ouvre directement vos échanges.</p>
     <p><b>👤 Tous les échanges avec…</b> (sous le titre d’un mail) : toute ta correspondance avec cette personne, dans les deux sens, Gmail et Free. <b>Retracer l’historique</b> y fait relire les échanges par l’IA : résumé, chronologie, engagements en cours et échéances (avec + Tâche).</p>
-    <p><b>Réponse IA</b> : 3 propositions (accepter, décliner, demander une précision) ou selon ta consigne (« accepter jeudi, proposer 10 h »). <b>Utiliser et modifier</b> ouvre la réponse pré-remplie.</p>
+    <p><b>Réponse IA</b> ouvre Répondre avec le panneau ✨ : consigne facultative (« accepter jeudi, proposer 10 h »), ton et longueur, puis <b>Rédiger</b>. Ensuite : Autre version, Plus court, Plus formel ou Annuler. Le bouton ✨ en haut de l'écran Écrire fait la même chose pour un nouveau mail ; si tu as déjà tapé un brouillon, il devient <b>Mettre au propre mon texte</b>.</p>
     <p><b>Classer</b> : une suggestion 💡 apparaît en haut (là où sont déjà les mails de cet expéditeur, sinon « Suggérer un dossier »). La case <b>Toujours ranger…</b> crée une règle automatique pour les prochains mails.</p>
     <p><b>Recherche</b> : écris une phrase dans la loupe (« la promo Devred de mon anniversaire », « mes plus gros mails »). Une longue phrase (« un gars est venu réparer mon portail il y a quelque temps, retrouve nos échanges ») part directement en recherche par le sens ; une phrase courte qui trouve moins de 3 mails y bascule toute seule sur la <b>recherche par le sens</b> : il déduit les expéditeurs probables, les synonymes et la période, examine jusqu’à 80 mails Gmail et Free, tous dossiers confondus, puis les classe en « Correspond le mieux » et « Peut-être aussi », avec la raison de chaque résultat. Si une personne ou une entreprise ressort, <b>Tous les échanges avec…</b> affiche toute votre correspondance.</p>
     <div class="tip">Ces fonctions envoient à Groq le texte du mail concerné, uniquement quand tu touches le bouton. Le rangement des dossiers n’envoie que leurs noms.</div>`],
@@ -194,9 +194,9 @@ async function renderWaiting() {
     const tb = await pool((b && b.threads) || [], 4, t => api('threads/' + t.id + '?format=metadata' + md).catch(() => null));
     ta.filter(Boolean).forEach(t => { const ms = t.messages || [], last = ms[ms.length - 1] || {}; if ((last.labelIds || []).includes('SENT') && +last.internalDate < now - 3 * day && !splitAddrs(hdr(last, 'To')).map(parseAddr).every(x => isMe(x.email))) theirs.push(Object.assign(summarize(t), { acc: 'gmail' })); });
     tb.filter(Boolean).forEach(t => { const ms = t.messages || [], last = ms[ms.length - 1] || {}; const fr = parseAddr(hdr(last, 'From')).email || '';
-      if (!(last.labelIds || []).includes('SENT') && !hdr(last, 'List-Unsubscribe') && !/bulk|list/i.test(hdr(last, 'Precedence')) && !isMe(fr) && !/no-?reply|ne-pas-repondre|notification|newsletter/i.test(fr)) mine.push(Object.assign(summarize(t), { acc: 'gmail' })); });
+      if (!(last.labelIds || []).includes('SENT') && !hdr(last, 'List-Unsubscribe') && !/bulk|list/i.test(hdr(last, 'Precedence')) && !isMe(fr) && !bulkAddr(fr)) mine.push(Object.assign(summarize(t), { acc: 'gmail' })); });
   })().catch(e => { if (e.message !== 'auth') toast('Gmail : ' + e.message); }));
-  if (freeOn()) jobs.push(rapi('/free/waiting').then(r => { (r.theirs || []).forEach(x => theirs.push(freeItem(x))); (r.mine || []).forEach(x => mine.push(freeItem(x))); }).catch(e => toast('Free : ' + e.message)));
+  if (freeOn()) jobs.push(rapi('/free/waiting').then(r => { (r.theirs || []).forEach(x => theirs.push(freeItem(x))); (r.mine || []).forEach(x => { const it = freeItem(x); if (!bulkAddr(it.fromEmail)) mine.push(it); }); }).catch(e => toast('Free : ' + e.message)));
   await Promise.all(jobs);
   const l = $('#list'); if (!l) return;
   state.showAcc = freeOn();

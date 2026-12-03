@@ -43,7 +43,7 @@ async def main():
         check(len(req('/bdays')['list']) == 5, 'ajout depuis l’écran')
         await pg.fill('#bd-q', 'nouveau'); await pg.wait_for_timeout(200); await pg.click('[data-bd]'); await pg.wait_for_timeout(300)
         pg.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
-        await pg.click('#bs-del'); await pg.wait_for_timeout(800)
+        await pg.click('#bs-del'); await pg.wait_for_timeout(300); await pg.click('.cfm [data-v="1"]'); await pg.wait_for_timeout(800)
         check(len(req('/bdays')['list']) == 4, 'suppression')
         # glisser vers la gauche sur la première ligne, puis Supprimer
         n0 = len(req('/bdays')['list'])
