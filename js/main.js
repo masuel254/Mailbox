@@ -110,7 +110,12 @@ if (window.visualViewport) {
    de l'écran visible ; on force aussi iOS à la redessiner quand le défilement s'arrête. */
 (() => {
   const vv = window.visualViewport;
-  const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable); };
+  // « en train d'écrire » seulement si le clavier est vraiment ouvert : un champ resté actif après coup (caché, fermé)
+  // bloquait la remise en place de la barre, qui restait alors au milieu de l'écran
+  const field = a => a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
+  const kbOpen = () => vv && vv.height < window.innerHeight - 120;
+  const typing = () => { const a = document.activeElement; if (!field(a)) return false; if (!a.isConnected || !a.getClientRects().length) { try { a.blur(); } catch (e) {} return false; } return kbOpen(); };
+  const dbg = o => { try { const l = LS.get('pinLog', []); l.push(Object.assign({ at: Date.now(), h: location.hash.slice(0, 30) }, o)); LS.set('pinLog', l.slice(-15)); } catch (e) {} };
   const bars = () => ['.reply-bar', '#tabbar', '#selbar'].map(s => document.querySelector(s)).filter(el => el && el.getClientRects().length && getComputedStyle(el).position === 'fixed');
   const pin = () => {
     if (!vv || vv.scale > 1.02 || typing()) return;
@@ -118,7 +123,7 @@ if (window.visualViewport) {
     bars().forEach(el => {
       el.style.transform = '';
       const d = Math.round(bottom - el.getBoundingClientRect().bottom);
-      if ((d > 2 && d < 800) || (d < -2 && d > -800)) { el.style.transform = `translateY(${d}px)`; try { LS.set('pinDbg', { at: Date.now(), d, ih: innerHeight, vh: Math.round(vv.height), ot: Math.round(vv.offsetTop), el: el.id || el.className }); } catch (e) {} }
+      if ((d > 2 && d < 800) || (d < -2 && d > -800)) { el.style.transform = `translateY(${d}px)`; dbg({ d, ih: innerHeight, vh: Math.round(vv.height), ot: Math.round(vv.offsetTop), sy: Math.round(scrollY), el: el.id || el.className }); try { LS.set('pinDbg', { at: Date.now(), d, ih: innerHeight, vh: Math.round(vv.height), ot: Math.round(vv.offsetTop), el: el.id || el.className }); } catch (e) {} }
     });
   };
   const repaint = () => { bars().forEach(el => { el.style.willChange = 'transform'; void el.offsetHeight; requestAnimationFrame(() => { el.style.willChange = ''; }); }); pin(); };
@@ -131,9 +136,11 @@ if (window.visualViewport) {
   document.addEventListener('focusout', () => { setTimeout(() => { if (typing()) return; unzoom(); window.scrollTo(window.scrollX, window.scrollY); repaint(); }, 250); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(repaint, 300); });
   window.addEventListener('pageshow', () => setTimeout(repaint, 300));
-  window.addEventListener('hashchange', () => setTimeout(repaint, 350));
+  window.addEventListener('hashchange', () => { const a = document.activeElement; if (field(a) && !kbOpen()) try { a.blur(); } catch (e) {} setTimeout(repaint, 350); setTimeout(repaint, 1200); });
+  // chaque fin de toucher : la barre est revérifiée tout de suite (au lieu d'attendre)
+  document.addEventListener('touchend', () => soon(150), { passive: true });
   // filet de sécurité : vérification légère toutes les 1,5 s quand l'appli est affichée
-  setInterval(() => { if (document.visibilityState === 'visible') pin(); }, 1500);
+  setInterval(() => { if (document.visibilityState === 'visible') pin(); }, 1000);
 })();
 // Ligne du haut d'un mail figée : un trait apparaît sous elle quand on a défilé
 window.addEventListener('scroll', () => { const t = document.querySelector('.th-top'); if (t) t.classList.toggle('stuck', window.scrollY > 8); }, { passive: true });

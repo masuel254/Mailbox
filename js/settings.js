@@ -86,6 +86,7 @@ function renderSettings() {
       <p id="s-upd-state">Les mises à jour sont vérifiées à chaque ouverture.</p>
       <button class="btn primary" id="s-upd">Rechercher une mise à jour</button>
       <button class="btn" id="s-force">Forcer l'actualisation</button>
+      <details style="margin-top:10px"><summary class="fhint" style="cursor:pointer">Diagnostic de la barre du bas</summary><p class="fhint" style="margin:6px 0 0;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:.72rem">${esc((LS.get('pinLog', []) || []).map(x => new Date(x.at).toLocaleString('fr-FR', { day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' ' + x.h + ' d=' + x.d + ' ih=' + x.ih + ' vh=' + x.vh + ' ot=' + x.ot + ' sy=' + x.sy + ' ' + x.el).join('\n') || 'Rien d’anormal enregistré.')}</p></details>
     </section></details>`;
   // mémorise les sections ouvertes
   let openSets = null; try { openSets = JSON.parse(localStorage.getItem('ml-sets') || 'null'); } catch (e) {}
