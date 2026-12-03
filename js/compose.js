@@ -78,7 +78,12 @@ function renderCompose(params) {
   if (sigOf(startAcc) && !src.prefill) body = '\n\n' + sigOf(startAcc) + body;
   const title = mode === 'fwd' ? 'Transférer' : mode === 'new' ? 'Nouveau message' : 'Répondre';
   $('#view').innerHTML = `
-    <div class="top"><a class="back" href="#" id="back">${ICON.back}Annuler</a><h1 style="text-align:center;font-size:1.1rem">${esc(title)}</h1><button class="btn primary" id="send" style="height:44px">${ICON.send}Envoyer</button></div>
+    <div class="top"><a class="back" href="#" id="back">${ICON.back}Annuler</a><h1 style="text-align:center;font-size:1.1rem">${esc(title)}</h1><span style="display:flex;gap:8px;align-items:center"><button type="button" class="c-optb" id="c-opt" aria-label="Options d’envoi" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="bd" id="c-optn" hidden></span></button><button class="btn primary" id="send" style="height:44px">${ICON.send}Envoyer</button></span></div>
+    <div class="c-optbox card" id="c-optbox">
+      <label class="c-sw"><span class="ic">✓✓</span><span class="tx"><b>Accusé de lecture</b><small>Le destinataire choisit de le renvoyer ou non</small></span><input type="checkbox" id="c-read"><span class="tg" aria-hidden="true"></span></label>
+      <label class="c-sw" id="c-dsn-l"><span class="ic">📬</span><span class="tx"><b>Accusé de réception</b><small id="c-dsn-h">Depuis Free seulement</small></span><input type="checkbox" id="c-dsn"><span class="tg" aria-hidden="true"></span></label>
+      <label class="c-sw"><span class="ic">🔔</span><span class="tx"><b>Relance si pas de réponse</b><small>Je te préviens si personne ne répond</small></span><select id="c-follow"><option value="0">Non</option><option value="2">2 jours</option><option value="3">3 jours</option><option value="5">5 jours</option><option value="7">1 semaine</option></select></label>
+    </div>
     <form class="compose card" id="cform" style="gap:0">
       ${freeOn() ? `<div class="row"><label for="c-from">De</label><select id="c-from" style="flex:1;height:50px;border:none;background:transparent;font-size:1rem;color:var(--text)"><option value="gmail" ${fm ? '' : 'selected'}>${esc(settings.email || 'Gmail')}</option><option value="free" ${fm ? 'selected' : ''}>${esc(settings.freeEmail)}</option></select></div>` : ''}
       <div class="row"><label for="c-to">À</label><textarea id="c-to" class="c-addr" rows="1" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false">${esc(to)}</textarea><button type="button" class="c-book" id="c-book" aria-label="Choisir dans mes contacts"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg></button></div>
@@ -97,9 +102,6 @@ function renderCompose(params) {
     </form>
     <div class="c-opts">
       <button type="button" class="btn" id="c-later">${ICON.clock}<span>Envoyer plus tard</span></button>
-      <label class="c-rr"><input type="checkbox" id="c-read"> Accusé de lecture</label>
-      <label class="c-rr" id="c-dsn-l"><input type="checkbox" id="c-dsn"> Accusé de réception</label>
-      <label class="c-follow">Relance si pas de réponse<select id="c-follow"><option value="0">Non</option><option value="2">2 jours</option><option value="3">3 jours</option><option value="5">5 jours</option><option value="7">1 semaine</option></select></label>
     </div>
     <p class="fhint" id="c-draft-h" style="margin:6px 4px 0"></p>`;
   const ta = $('#c-body');
@@ -175,7 +177,12 @@ function renderCompose(params) {
     setTimeout(() => { if (el.value) el.value = splitAddrs(el.value).join(',\n'); fit(); }, 0);
   });
   // Accusés : la lecture se demande partout ; la réception (DSN) seulement en envoyant depuis Free (Gmail ne le permet pas)
-  const syncRR = () => { const fr = $('#c-from') && $('#c-from').value === 'free'; $('#c-dsn').disabled = !fr; if (!fr) $('#c-dsn').checked = false; $('#c-dsn-l').title = fr ? '' : 'Gmail ne permet pas l’accusé de réception : envoie depuis Free'; $('#c-dsn-l').classList.toggle('off', !fr); };
+  // Options d'envoi (bouton à côté d'Envoyer) : pastille = nombre d'options actives
+  const optN = () => { const n = [$('#c-read').checked, $('#c-dsn').checked, +$('#c-follow').value > 0].filter(Boolean).length; $('#c-optn').hidden = !n; $('#c-optn').textContent = n; $('#c-opt').classList.toggle('on', !!n); };
+  $('#c-opt').onclick = () => { const o = $('#c-optbox').classList.toggle('op'); $('#c-opt').setAttribute('aria-expanded', o); };
+  const syncRR = () => { const fr = $('#c-from') && $('#c-from').value === 'free'; if (!fr) $('#c-dsn').checked = false; $('#c-dsn-l').classList.toggle('off', !fr); $('#c-dsn-h').textContent = fr ? 'Le serveur te confirme la remise du mail' : 'Depuis Free seulement : Gmail ne le permet pas'; optN(); };
+  $('#c-dsn').addEventListener('change', () => { if ($('#c-dsn').checked && !($('#c-from') && $('#c-from').value === 'free')) { $('#c-dsn').checked = false; toast(freeOn() ? 'Gmail ne permet pas l’accusé de réception : choisis ton adresse Free dans « De »' : 'Gmail ne permet pas l’accusé de réception'); } optN(); });
+  ['#c-read', '#c-follow'].forEach(x => $(x).addEventListener('change', optN));
   if ($('#c-from')) $('#c-from').addEventListener('change', syncRR); syncRR();
   // identifiant unique du message : un même mail ne part jamais deux fois, même après une coupure réseau
   const msgId = '<mb.' + Date.now().toString(36) + '.' + Math.random().toString(36).slice(2, 10) + '@' + (String(settings.email || 'gmail.com').split('@')[1] || 'gmail.com') + '>';
