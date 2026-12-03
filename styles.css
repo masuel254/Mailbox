@@ -817,3 +817,7 @@ html,body{overscroll-behavior-y:none}
 @media (max-width:440px){.c-top3 h1{visibility:hidden}}
 .c-aibox.done .ai-cfg{display:none}
 .ai-adj .ai-edit{grid-column:1/-1}
+
+/* Bouton Bloquer en rouge */
+.toolbar #t-block{color:var(--danger);border-color:rgba(255,107,107,.45);background:rgba(255,107,107,.08)}
+.toolbar #t-block svg{stroke:var(--danger)}
