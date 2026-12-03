@@ -39,13 +39,15 @@ function renderCompose(params) {
     } else {
       subject = /^re\s*:/i.test(subj) ? subj : 'Re: ' + subj;
       to = fm.replyTo || fm.fromRaw;
+      // Relancer mon propre mail : mêmes destinataires, même adresse d'envoi (Free), il ne reste que le texte à écrire
+      if (mode === 'relance') { to = fm.to || ''; cc = fm.cc || ''; }
       if (mode === 'all') {
         const seen = new Set(splitAddrs(to).map(a => parseAddr(a).email.toLowerCase()));
         cc = splitAddrs(fm.to + ',' + fm.cc).filter(a => { const e = parseAddr(a).email.toLowerCase(); if (!e || seen.has(e) || isMe(e)) return false; seen.add(e); return true; }).join(', ');
       }
       inReplyTo = fm.messageId;
       references = ((fm.references || '') + ' ' + fm.messageId).trim();
-      body = `\n\nLe ${date}, ${fm.from.name || fm.from.email} a écrit :\n` + original.split('\n').map(l => '> ' + l).join('\n');
+      body = (mode === 'relance' ? `\n\nMon message du ${date} :\n` : `\n\nLe ${date}, ${fm.from.name || fm.from.email} a écrit :\n`) + original.split('\n').map(l => '> ' + l).join('\n');
     }
   }
   if (m && mode !== 'new') {
@@ -61,6 +63,7 @@ function renderCompose(params) {
     } else {
       subject = /^re\s*:/i.test(subj) ? subj : 'Re: ' + subj;
       to = fromMe ? hdr(m, 'To') : (replyTo || from);
+      if (mode === 'relance') { to = hdr(m, 'To'); cc = hdr(m, 'Cc'); }
       if (mode === 'all') {
         const seen = new Set(splitAddrs(to).map(a => parseAddr(a).email.toLowerCase()));
         cc = splitAddrs(hdr(m, 'To') + ',' + hdr(m, 'Cc')).filter(a => { const e = parseAddr(a).email.toLowerCase(); if (!e || seen.has(e) || isMe(e)) return false; seen.add(e); return true; }).join(', ');
@@ -68,7 +71,7 @@ function renderCompose(params) {
       threadId = m.threadId;
       inReplyTo = hdr(m, 'Message-ID') || hdr(m, 'Message-Id');
       references = ((hdr(m, 'References') || '') + ' ' + inReplyTo).trim();
-      body = `\n\nLe ${date}, ${parseAddr(from).name} a écrit :\n` + original.split('\n').map(l => '> ' + l).join('\n');
+      body = (mode === 'relance' ? `\n\nMon message du ${date} :\n` : `\n\nLe ${date}, ${parseAddr(from).name} a écrit :\n`) + original.split('\n').map(l => '> ' + l).join('\n');
     }
   }
   if (src.prefill) body = src.prefill + body;
@@ -76,7 +79,7 @@ function renderCompose(params) {
   const sigOf = a => String((a === 'free' ? settings.sigFree : settings.sigGmail) || '').trim();
   const startAcc = fm ? 'free' : 'gmail';
   if (sigOf(startAcc) && !src.prefill) body = '\n\n' + sigOf(startAcc) + body;
-  const title = mode === 'fwd' ? 'Transférer' : mode === 'new' ? 'Nouveau message' : 'Répondre';
+  const title = mode === 'fwd' ? 'Transférer' : mode === 'new' ? 'Nouveau message' : mode === 'relance' ? 'Relancer' : 'Répondre';
   $('#view').innerHTML = `
     <div class="top c-stick ${settings.ai ? 'c-top3' : ''}"><a class="back" href="#" id="back">${ICON.back}Annuler</a><h1 style="text-align:center;font-size:1.1rem">${esc(title)}</h1><span style="display:flex;gap:8px;align-items:center"><button type="button" class="c-optb" id="c-opt" aria-label="Options d’envoi" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="bd" id="c-optn" hidden></span></button>${settings.ai ? `<button type="button" class="c-optb c-aib" id="c-ai" aria-label="Rédiger avec l’IA" aria-expanded="false">${ICON.spark}</button>` : ''}<button class="btn primary" id="send" style="height:44px">${ICON.send}Envoyer</button></span></div>
     <div class="c-optbox card" id="c-optbox">
@@ -88,7 +91,7 @@ function renderCompose(params) {
     ${settings.ai ? `<div class="c-optbox c-aibox card" id="c-aibox">
       <div class="ai-h">${ICON.spark}<b>Rédiger avec l’IA</b></div>
       <div class="ai-cfg"><textarea id="ai-int" rows="2" placeholder="${mode === 'new' ? 'Ce que tu veux dire (facultatif) : ex. demander un devis pour l’élagage, dispo samedi' : 'Ta consigne (facultatif) : ex. oui pour jeudi mais pas avant 10 h'}"></textarea>
-      <div class="ai-chips">${(mode === 'new' ? ['Demande de devis', 'Relance', 'Réclamation', 'Prise de rendez-vous', 'Remerciement'] : mode === 'fwd' ? ['Pour info', 'Peux-tu t’en occuper ?', 'Ton avis ?'] : ['Accepter', 'Refuser poliment', 'Demander une précision', 'Remercier', 'Reporter']).map(x => `<button type="button" class="ai-chip" data-chip="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+      <div class="ai-chips">${(mode === 'new' ? ['Demande de devis', 'Relance', 'Réclamation', 'Prise de rendez-vous', 'Remerciement'] : mode === 'fwd' ? ['Pour info', 'Peux-tu t’en occuper ?', 'Ton avis ?'] : mode === 'relance' ? ['Relance polie', 'Relance ferme', 'Toujours d’actualité ?', 'Je reste disponible'] : ['Accepter', 'Refuser poliment', 'Demander une précision', 'Remercier', 'Reporter']).map(x => `<button type="button" class="ai-chip" data-chip="${esc(x)}">${esc(x)}</button>`).join('')}</div>
       <div class="ai-sel"><label>Ton<select id="ai-tone"><option>Cordial</option><option>Formel</option><option>Amical</option><option>Ferme</option></select></label><label>Longueur<select id="ai-len"><option>Courte</option><option>Moyenne</option><option>Détaillée</option></select></label></div>
       <button type="button" class="btn primary" id="ai-go">Rédiger</button>
       <button type="button" class="linkish" id="ai-fresh" hidden>Ignorer mon texte et repartir de zéro</button></div>
@@ -212,8 +215,8 @@ function renderCompose(params) {
       const c = cut(), chip = (box.querySelector('[data-chip].on') || {}).dataset;
       try {
         const r = await rapi('/ai/write', { method: 'POST', body: Object.assign({
-          mode, to: $('#c-to').value, subject: $('#c-subj').value, original: mode === 'new' ? '' : orig(),
-          draft: o.fresh ? '' : (o.adjust ? lastAI : c.head), intent: [chip && chip.chip, $('#ai-int').value.trim()].filter(Boolean).join('. '),
+          mode: mode === 'relance' ? 'reply' : mode, to: $('#c-to').value, subject: $('#c-subj').value, original: mode === 'new' ? '' : orig(),
+          draft: o.fresh ? '' : (o.adjust ? lastAI : c.head), intent: [mode === 'relance' ? 'C’est une relance : le mail cité est le mien, envoyé et resté sans réponse' : '', chip && chip.chip, $('#ai-int').value.trim()].filter(Boolean).join('. '),
           tone: $('#ai-tone').value, length: $('#ai-len').value, signed: !!sigOf(acc()), today: new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
         }, o.adjust ? { adjust: o.adjust } : {}) });
         const txt = String(r.body || '').trim(); if (!txt) throw new Error('aucun texte, reformule la consigne');

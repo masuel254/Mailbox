@@ -84,7 +84,8 @@ async function renderToday(force, quiet) {
   const hidden = new Set(LS.get('waitHide', []));
   wait = wait.filter(w => !hidden.has(w.id) && !isMe(w.toEmail || ''));
   // une ligne ouverte (bouton Retirer visible) : on ne redessine pas la liste par-dessus (actualisations automatiques)
-  const keepOpen = !!document.querySelector('#td-wait .td-w[data-open]');
+  // seulement une ligne ouverte par un vrai geste (data-b : gestes branchés), jamais une copie restée ouverte dans l'écran gardé sur l'iPhone
+  const keepOpen = !!document.querySelector('#td-wait .td-w[data-open][data-b]');
   // nom lisible : le nom connu, sinon tiré de l'adresse (remi.lefebvre@gpauto.fr → Remi Lefebvre)
   const nameOf = w => { const n = String(w.to || '').trim(); if (n && !n.includes('@')) return n; const e = String(w.toEmail || n).split('@')[0]; return e.split(/[._-]+/).filter(Boolean).map(x => x.charAt(0).toUpperCase() + x.slice(1)).join(' ') || e; };
   if (!keepOpen) $('#td-wait').innerHTML = wait.length ? `<h2 class="sec"><span>En attente de réponse · <span id="tw-n">${wait.length}</span></span><button class="sec-btn" id="tw-all" type="button">Tout retirer</button></h2><div class="card td-card">${wait.map((w, i) => { const d = Math.floor((Date.now() - w.date) / 864e5);
@@ -102,7 +103,7 @@ async function renderToday(force, quiet) {
   };
   // glisser à gauche : un peu, le bouton « Retirer » apparaît ; jusqu'au bout, le mail est retiré tout de suite
   if (!keepOpen) $$('#td-wait .td-w').forEach(row => {
-    let x0 = 0, y0 = 0, dx = 0, on = null;
+    let x0 = 0, y0 = 0, dx = 0, on = null; row.dataset.b = 1;
     row.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; on = null; $$('#td-wait .td-w[data-open]').forEach(r => { if (r !== row) { r.style.transform = ''; delete r.dataset.open; } }); }, { passive: true });
     row.addEventListener('touchmove', e => { const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0; if (on === null) on = Math.abs(mx) > 8 && Math.abs(mx) > Math.abs(my); if (!on) return;
       dx = Math.min(0, mx + (row.dataset.open ? -96 : 0)); row.style.transition = 'none'; row.style.transform = `translateX(${dx}px)`; row.parentNode.classList.toggle('far', dx < -row.offsetWidth * 0.45); }, { passive: true });
@@ -142,5 +143,5 @@ async function renderToday(force, quiet) {
   state.showAcc = freeOn(); state.dayMode = false;
   $('#td-mails').innerHTML = pick.length ? pick.map(x => { let h = itemHTML(x.m, 'u'); if (x.tag) h = h.replace('<span class="chips">', `<span class="chips"><span class="chip tagc">${esc(x.tag)}</span>`); return h; }).join('') : '<div class="empty small">Rien qui attende une réponse de ta part.</div>';
   // Ouverture instantanée la prochaine fois : le dernier écran du jour est gardé sur l'iPhone, puis remis à jour en arrière-plan
-  try { LS.set('todaySnap', { d: dayKey(now), h: $('#td').innerHTML }); } catch (e) {}
+  try { const cl = $('#td').cloneNode(true); $$('.td-w', cl).forEach(r => { r.removeAttribute('style'); ['open', 'b', 'sw'].forEach(k => delete r.dataset[k]); }); $$('.td-swipe', cl).forEach(r => r.classList.remove('far')); LS.set('todaySnap', { d: dayKey(now), h: cl.innerHTML }); } catch (e) {}
 }

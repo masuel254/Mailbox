@@ -42,6 +42,12 @@ async def main():
                 check(hid >= n, 'retraits gardés sur l’iPhone')
         else:
             check(False, 'données de test sans mail en attente')
+        # écran gardé sur l'iPhone avec une ligne restée ouverte : au réaffichage, les gestes doivent marcher
+        await pg.evaluate("""() => { const sn = LS.get('todaySnap'); const d = document.createElement('div'); d.innerHTML = sn.h; const r = d.querySelector('.td-w'); r.dataset.open = '1'; r.style.transform = 'translateX(-96px)'; sn.h = d.innerHTML; LS.set('todaySnap', sn); LS.del('waitHide'); }""")
+        await pg.goto(APP + '#/list/INBOX'); await pg.wait_for_timeout(300); await pg.goto(APP + '#/today'); await pg.wait_for_timeout(5000)
+        check(await pg.locator('#td-wait .td-w[data-b]').count() > 0, 'copie restée ouverte : gestes rebranchés')
+        n2 = await pg.locator('#td-wait .td-swipe').count()
+        if n2: await pg.evaluate(SWIPE, '#td-wait .td-w'); await pg.wait_for_timeout(400); check(await pg.locator('#td-wait .td-swipe').count() == n2 - 1, 'retrait par glissement après réouverture')
         check(not errs, 'aucune erreur JavaScript' + (' : ' + ' | '.join(errs[:3]) if errs else ''))
         await b.close()
     print('\n' + ('TOUT EST BON' if not fails else str(len(fails)) + ' échec(s)'))

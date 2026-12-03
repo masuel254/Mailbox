@@ -87,7 +87,7 @@ async function renderThread(id) {
     ${aiBar()}
     <div id="msgs" class="${msgs.length === 1 ? 'solo' : ''}"></div>
     <div class="reply-bar">
-      <button class="btn primary" id="r-reply">Répondre</button>
+      <button class="btn primary" id="r-reply">${mineLast ? 'Relancer' : 'Répondre'}</button>
       <button class="btn" id="r-all">À tous</button>
       <button class="btn" id="r-fwd">Transférer</button>
     </div>`;
@@ -95,7 +95,8 @@ async function renderThread(id) {
   const box = $('#msgs');
   msgs.forEach((m, i) => box.appendChild(messageEl(m, i === msgs.length - 1 || (m.labelIds || []).includes('UNREAD'))));
   const last = msgs[msgs.length - 1];
-  $('#r-reply').onclick = () => openCompose('reply', last);
+  // dernier message envoyé par moi : « Relancer » reprend le même destinataire, le même objet et la même adresse d'envoi
+  $('#r-reply').onclick = () => openCompose(mineLast ? 'relance' : 'reply', last);
   $('#r-all').onclick = () => openCompose('all', last);
   $('#r-fwd').onclick = () => openCompose('fwd', last);
   $('#t-archive').onclick = () => threadAction(id, { removeLabelIds: ['INBOX'] }, 'Archivé', true);
@@ -170,7 +171,7 @@ async function renderFree(folder, uid) {
       <span class="meta"><span class="from" style="display:block">${esc(isMe(m.from.email) ? 'Moi' : (m.from.name || m.from.email))}</span><span class="to" style="display:block">à ${esc(m.to || '…')}${m.cc ? ', ' + esc(m.cc) : ''}</span></span>
       <span class="date">${esc(fmtDate(m.date, true))}</span></div><div class="content"></div></article></div>
     <div class="reply-bar">
-      <button class="btn primary" id="r-reply">Répondre</button>
+      <button class="btn primary" id="r-reply">${fMine ? 'Relancer' : 'Répondre'}</button>
       <button class="btn" id="r-all">À tous</button>
       <button class="btn" id="r-fwd">Transférer</button>
     </div>`;
@@ -195,7 +196,7 @@ async function renderFree(folder, uid) {
   bindReadTools();
   state.unsub = m.unsub ? { h: m.unsub, post: m.unsubPost, acc: 'free' } : null;
   const un = $('#t-unsub'); if (un) un.onclick = () => unsubscribe(m.unsub, m.unsubPost, 'free', m.from.name || m.from.email);
-  $('#r-reply').onclick = () => openCompose('reply', null, m);
+  $('#r-reply').onclick = () => openCompose(fMine ? 'relance' : 'reply', null, m);
   $('#r-all').onclick = () => openCompose('all', null, m);
   $('#r-fwd').onclick = () => openCompose('fwd', null, m);
 }
