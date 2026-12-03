@@ -2,7 +2,7 @@
    Le code est découpé par domaine ; les fichiers sont chargés dans l'ordre de index.html et partagent la même portée. */
 'use strict';
 
-const APP_VERSION = '4.29.0';
+const APP_VERSION = '4.29.1';
 const APP_DATE = '03/12/2026';
 
 const SCOPE = 'https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.settings.basic';
@@ -247,9 +247,12 @@ async function getLabels(force) {
   if (labelsCache && !force) return labelsCache;
   const r = await api('labels');
   labelsCache = (r.labels || []).filter(l => l.type === 'user').sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  LS.set('labelsSnap', labelsCache.map(l => ({ id: l.id, name: l.name, color: l.color })));
   return labelsCache;
 }
-const labelById = id => (labelsCache || []).find(l => l.id === id);
+// Noms des dossiers gardés sur l'iPhone : l'étiquette du dossier s'affiche sous le mail dès l'ouverture de l'appli
+let labelsSnap = null;
+const labelById = id => (labelsCache || labelsSnap || (labelsSnap = LS.get('labelsSnap', []))).find(l => l.id === id);
 const labelColor = l => (l && l.color && l.color.backgroundColor) || '#8E959F';
 
 /* ---------- En-têtes et adresses ---------- */

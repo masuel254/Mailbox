@@ -196,6 +196,8 @@ async function loadList(key, q, cacheKey, plain, reset) {
    Une seule source pour la liste, les compteurs et la pastille ; le relais prévient dès qu'elle change (attente longue). */
 const useIndex = acc => relayOn() && (relayGmailOn() || (acc === 'free' && freeOn())) && !settings.noIndex && !state.noIndex;
 function applyIndex(ix, direct) {
+  // Réception lue dans l'index du relais : les noms des dossiers ne sont pas encore chargés après une réouverture de l'appli
+  if (!labelsCache) getLabels().then(() => reDraw()).catch(() => {});
   if (!ix || !ix.v) return;
   state.ixV = ix.v;
   const g = (ix.g || []).flatMap(t => gRows(t, 'INBOX'));
