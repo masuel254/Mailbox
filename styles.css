@@ -796,3 +796,24 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{f
 
 /* Tirer pour actualiser : pas d'élastique iOS qui fait descendre toute la page (et déplaçait la barre du bas) */
 html,body{overscroll-behavior-y:none}
+
+/* Panneau « Rédiger avec l'IA » (écran Écrire) */
+.c-aib svg{fill:none;stroke:var(--accent)}
+.c-aib.on{background:rgba(242,184,75,.15)}
+.c-aibox.op{max-height:720px;padding:10px 12px}
+.c-aibox .ai-h{display:flex;align-items:center;gap:8px;color:var(--accent);margin:2px 0 8px}
+.c-aibox .ai-h svg{width:18px;height:18px;fill:none;stroke:var(--accent);stroke-width:2}
+.c-aibox textarea{width:100%;box-sizing:border-box;min-height:56px;border:1px solid var(--line2);border-radius:12px;background:var(--bg);color:var(--text);padding:10px;font:inherit;font-size:max(16px,1rem);resize:none}
+.ai-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.ai-chip{border:1px solid var(--line2);background:none;color:var(--text);border-radius:999px;padding:6px 12px;font-size:.82rem}
+.ai-chip.on{border-color:var(--accent);color:var(--accent);background:rgba(242,184,75,.1)}
+.ai-sel{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.ai-sel label{display:flex;flex-direction:column;gap:3px;font-size:.75rem;color:var(--muted)}
+.ai-sel select{height:40px;border:1px solid var(--line2);border-radius:10px;background:var(--bg);color:var(--text);padding:0 8px;font-size:max(16px,1rem)}
+.c-aibox #ai-fresh{display:block;margin:8px auto 0;font-size:.82rem}
+.c-aibox #ai-fresh[hidden],.ai-adj[hidden]{display:none}
+.ai-adj{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.ai-adj .btn{height:38px;font-size:.82rem}
+@media (max-width:440px){.c-top3 h1{visibility:hidden}}
+.c-aibox.done .ai-cfg{display:none}
+.ai-adj .ai-edit{grid-column:1/-1}

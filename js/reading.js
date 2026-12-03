@@ -31,7 +31,8 @@ function bindReadTools() {
   $$('#t-keep, #t-keep2').forEach(b => b.onclick = () => keepSheet(ctx.fromEmail, ctx.from));
   const cb = $('#t-cal'); if (cb) cb.onclick = () => eventFromMail(ctx, cb);
   const sb = $('#ai-sum'); if (sb) sb.onclick = () => aiSummary(ctx, sb);
-  const rb = $('#ai-rep'); if (rb) rb.onclick = () => aiReplySheet(ctx);
+  // Réponse IA : ouvre directement l'écran Répondre avec le panneau IA déplié
+  const rb = $('#ai-rep'); if (rb) rb.onclick = () => { ctx.reply(''); if (state.composeFrom) state.composeFrom.ai = 1; };
 }
 /* Historique des échanges avec une personne : l'IA retrace la chronologie à partir des mails */
 async function contactHistory(email, cacheKey, btn) {

@@ -78,13 +78,23 @@ function renderCompose(params) {
   if (sigOf(startAcc) && !src.prefill) body = '\n\n' + sigOf(startAcc) + body;
   const title = mode === 'fwd' ? 'Transférer' : mode === 'new' ? 'Nouveau message' : 'Répondre';
   $('#view').innerHTML = `
-    <div class="top"><a class="back" href="#" id="back">${ICON.back}Annuler</a><h1 style="text-align:center;font-size:1.1rem">${esc(title)}</h1><span style="display:flex;gap:8px;align-items:center"><button type="button" class="c-optb" id="c-opt" aria-label="Options d’envoi" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="bd" id="c-optn" hidden></span></button><button class="btn primary" id="send" style="height:44px">${ICON.send}Envoyer</button></span></div>
+    <div class="top ${settings.ai ? 'c-top3' : ''}"><a class="back" href="#" id="back">${ICON.back}Annuler</a><h1 style="text-align:center;font-size:1.1rem">${esc(title)}</h1><span style="display:flex;gap:8px;align-items:center"><button type="button" class="c-optb" id="c-opt" aria-label="Options d’envoi" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="bd" id="c-optn" hidden></span></button>${settings.ai ? `<button type="button" class="c-optb c-aib" id="c-ai" aria-label="Rédiger avec l’IA" aria-expanded="false">${ICON.spark}</button>` : ''}<button class="btn primary" id="send" style="height:44px">${ICON.send}Envoyer</button></span></div>
     <div class="c-optbox card" id="c-optbox">
       <label class="c-sw"><span class="ic">✓✓</span><span class="tx"><b>Accusé de lecture</b><small>Le destinataire choisit de le renvoyer ou non</small></span><input type="checkbox" id="c-read"><span class="tg" aria-hidden="true"></span></label>
       <label class="c-sw" id="c-dsn-l"><span class="ic">📬</span><span class="tx"><b>Accusé de réception</b><small id="c-dsn-h">Depuis Free seulement</small></span><input type="checkbox" id="c-dsn"><span class="tg" aria-hidden="true"></span></label>
       <button type="button" class="c-sw c-later-row" id="c-later"><span class="ic">⏰</span><span class="tx"><b>Envoyer plus tard</b><small>Le mail part tout seul à l’heure choisie</small></span><span class="val" id="c-later-v">Maintenant ›</span></button>
       <label class="c-sw"><span class="ic">🔔</span><span class="tx"><b>Relance si pas de réponse</b><small>Je te préviens si personne ne répond</small></span><select id="c-follow"><option value="0">Non</option><option value="2">2 jours</option><option value="3">3 jours</option><option value="5">5 jours</option><option value="7">1 semaine</option></select></label>
     </div>
+    ${settings.ai ? `<div class="c-optbox c-aibox card" id="c-aibox">
+      <div class="ai-h">${ICON.spark}<b>Rédiger avec l’IA</b></div>
+      <div class="ai-cfg"><textarea id="ai-int" rows="2" placeholder="${mode === 'new' ? 'Ce que tu veux dire (facultatif) : ex. demander un devis pour l’élagage, dispo samedi' : 'Ta consigne (facultatif) : ex. oui pour jeudi mais pas avant 10 h'}"></textarea>
+      <div class="ai-chips">${(mode === 'new' ? ['Demande de devis', 'Relance', 'Réclamation', 'Prise de rendez-vous', 'Remerciement'] : mode === 'fwd' ? ['Pour info', 'Peux-tu t’en occuper ?', 'Ton avis ?'] : ['Accepter', 'Refuser poliment', 'Demander une précision', 'Remercier', 'Reporter']).map(x => `<button type="button" class="ai-chip" data-chip="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+      <div class="ai-sel"><label>Ton<select id="ai-tone"><option>Cordial</option><option>Formel</option><option>Amical</option><option>Ferme</option></select></label><label>Longueur<select id="ai-len"><option>Courte</option><option>Moyenne</option><option>Détaillée</option></select></label></div>
+      <button type="button" class="btn primary" id="ai-go">Rédiger</button>
+      <button type="button" class="linkish" id="ai-fresh" hidden>Ignorer mon texte et repartir de zéro</button></div>
+      <div class="ai-adj" id="ai-adj" hidden><button type="button" class="btn" data-adj="autre">↻ Autre version</button><button type="button" class="btn" data-adj="court">Plus court</button><button type="button" class="btn" data-adj="formel">Plus formel</button><button type="button" class="btn" data-adj="undo">✕ Annuler</button><button type="button" class="btn ai-edit" id="ai-edit">✎ Changer la consigne</button></div>
+      <p class="fhint" style="margin:6px 2px 2px">Le texte du mail part chez l’IA seulement quand tu appuies sur un bouton.</p>
+    </div>` : ''}
     <form class="compose card" id="cform" style="gap:0">
       ${freeOn() ? `<div class="row"><label for="c-from">De</label><select id="c-from" style="flex:1;height:50px;border:none;background:transparent;font-size:1rem;color:var(--text)"><option value="gmail" ${fm ? '' : 'selected'}>${esc(settings.email || 'Gmail')}</option><option value="free" ${fm ? 'selected' : ''}>${esc(settings.freeEmail)}</option></select></div>` : ''}
       <div class="row"><label for="c-to">À</label><textarea id="c-to" class="c-addr" rows="1" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false">${esc(to)}</textarea><button type="button" class="c-book" id="c-book" aria-label="Choisir dans mes contacts"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg></button></div>
@@ -182,6 +192,47 @@ function renderCompose(params) {
   $('#c-dsn').addEventListener('change', () => { if ($('#c-dsn').checked && !($('#c-from') && $('#c-from').value === 'free')) { $('#c-dsn').checked = false; toast(freeOn() ? 'Gmail ne permet pas l’accusé de réception : choisis ton adresse Free dans « De »' : 'Gmail ne permet pas l’accusé de réception'); } optN(); });
   ['#c-read', '#c-follow'].forEach(x => $(x).addEventListener('change', optN));
   if ($('#c-from')) $('#c-from').addEventListener('change', syncRR); syncRR();
+  // ---------- Rédaction avec l'IA (bouton ✨ à côté d'Envoyer) ----------
+  if (settings.ai && $('#c-ai')) {
+    const box = $('#c-aibox'), btn = $('#c-ai');
+    const openAi = o => { box.classList.toggle('op', o); btn.setAttribute('aria-expanded', o); btn.classList.toggle('on', o); if (o) { $('#c-optbox').classList.remove('op'); $('#c-opt').setAttribute('aria-expanded', false); } };
+    btn.onclick = () => openAi(!box.classList.contains('op'));
+    $('#c-opt').addEventListener('click', () => { if ($('#c-optbox').classList.contains('op')) openAi(false); });
+    // le mail se découpe en : mon texte | signature + citation (jamais touchées par l'IA)
+    const acc = () => ($('#c-from') && $('#c-from').value) || startAcc;
+    const cut = () => { const v = ta.value, sg = sigOf(acc()); let i = v.search(/\n*Le [^\n]* a écrit :\n|\n*---------- Message transféré/); if (i < 0) i = v.length; if (sg) { const j = v.indexOf(sg); if (j >= 0 && j < i) i = j; } return { head: v.slice(0, i).trim(), tail: v.slice(i).replace(/^\n*/, '') }; };
+    const orig = () => { try { return (fm ? (fm.text || htmlText(fm.html || '')) : m ? plainOf(m) : '').slice(0, 8000); } catch (e) { return ''; } };
+    let before = null, lastAI = '', lastBody = null;
+    const fresh = $('#ai-fresh');
+    const syncBtn = () => { const has = !!cut().head && ta.value !== lastBody; if (!$('#ai-go').disabled) $('#ai-go').textContent = has ? 'Mettre au propre mon texte' : 'Rédiger'; fresh.hidden = !has; };
+    ta.addEventListener('input', syncBtn); syncBtn();
+    $$('[data-chip]', box).forEach(c => c.onclick = () => { const on = !c.classList.contains('on'); $$('[data-chip]', box).forEach(x => x.classList.remove('on')); c.classList.toggle('on', on); });
+    const run = async (o) => {
+      const go = $('#ai-go'), lbl = go.textContent; go.disabled = true; go.textContent = 'L’IA rédige…'; $$('[data-adj]', box).forEach(x => x.disabled = true);
+      const c = cut(), chip = (box.querySelector('[data-chip].on') || {}).dataset;
+      try {
+        const r = await rapi('/ai/write', { method: 'POST', body: Object.assign({
+          mode, to: $('#c-to').value, subject: $('#c-subj').value, original: mode === 'new' ? '' : orig(),
+          draft: o.fresh ? '' : (o.adjust ? lastAI : c.head), intent: [chip && chip.chip, $('#ai-int').value.trim()].filter(Boolean).join('. '),
+          tone: $('#ai-tone').value, length: $('#ai-len').value, signed: !!sigOf(acc()), today: new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+        }, o.adjust ? { adjust: o.adjust } : {}) });
+        const txt = String(r.body || '').trim(); if (!txt) throw new Error('aucun texte, reformule la consigne');
+        if (before === null || ta.value !== lastBody) before = ta.value;
+        ta.value = txt + '\n\n' + c.tail; lastAI = txt; lastBody = ta.value;
+        if (r.subject && !$('#c-subj').value.trim()) $('#c-subj').value = String(r.subject).slice(0, 120);
+        grow(); saveDraft(); $('#ai-adj').hidden = false; box.classList.add('done'); ta.scrollIntoView({ block: 'nearest' });
+      } catch (e) { toast('IA : ' + e.message); }
+      go.disabled = false; go.textContent = lbl; $$('[data-adj]', box).forEach(x => x.disabled = false); syncBtn();
+    };
+    $('#ai-go').onclick = () => run({});
+    $('#ai-edit').onclick = () => { box.classList.remove('done'); $('#ai-adj').hidden = true; syncBtn(); };
+    fresh.onclick = () => run({ fresh: 1 });
+    $$('[data-adj]', box).forEach(b => b.onclick = () => {
+      if (b.dataset.adj === 'undo') { if (before !== null) { ta.value = before; before = null; lastBody = null; grow(); saveDraft(); syncBtn(); } $('#ai-adj').hidden = true; box.classList.remove('done'); return; }
+      run({ adjust: b.dataset.adj });
+    });
+    if (src.ai) { delete src.ai; setTimeout(() => openAi(true), 80); }
+  }
   // identifiant unique du message : un même mail ne part jamais deux fois, même après une coupure réseau
   const msgId = '<mb.' + Date.now().toString(36) + '.' + Math.random().toString(36).slice(2, 10) + '@' + (String(settings.email || 'gmail.com').split('@')[1] || 'gmail.com') + '>';
   // Pièces jointes ajoutées depuis l'iPhone (Photothèque, appareil photo, Fichiers)
