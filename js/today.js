@@ -85,30 +85,38 @@ async function renderToday(force, quiet) {
   wait = wait.filter(w => !hidden.has(w.id) && !isMe(w.toEmail || ''));
   // une ligne ouverte (bouton Retirer visible) : on ne redessine pas la liste par-dessus (actualisations automatiques)
   const keepOpen = !!document.querySelector('#td-wait .td-w[data-open]');
-  if (!keepOpen) $('#td-wait').innerHTML = wait.length ? `<h2 class="sec">En attente de réponse · ${wait.length}</h2><div class="card td-card">${wait.map((w, i) => { const d = Math.floor((Date.now() - w.date) / 864e5);
-    return `<div class="td-swipe"><button type="button" class="td-del" data-hide="${esc(w.id)}"><span style="font-size:1.1rem">✕</span><small>Retirer</small></button><div class="td-w"><a href="${w.acc === 'free' ? '#/free/' + encodeURIComponent(w.folder) + '/' + w.uid : '#/thread/' + encodeURIComponent(w.threadId || w.id)}"><b>${w.fid ? '⏳ ' : ''}${esc(w.to || w.toEmail)} · ${esc(w.subject)}</b><small>${d < 1 ? 'Envoyé aujourd’hui' : 'Envoyé il y a ' + d + ' jour' + (d > 1 ? 's' : '')}${w.fid ? (w.done ? ' · relance faite, toujours rien' : ' · relance ' + esc(new Date(w.due).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }))) : ''}</small></a><button class="btn" data-rel="${i}">Relancer</button></div></div>`; }).join('')}</div>` : '';
-  // glisser à gauche : « Retirer » (n'est plus suivi ici ; le mail n'est pas supprimé)
+  // nom lisible : le nom connu, sinon tiré de l'adresse (remi.lefebvre@gpauto.fr → Remi Lefebvre)
+  const nameOf = w => { const n = String(w.to || '').trim(); if (n && !n.includes('@')) return n; const e = String(w.toEmail || n).split('@')[0]; return e.split(/[._-]+/).filter(Boolean).map(x => x.charAt(0).toUpperCase() + x.slice(1)).join(' ') || e; };
+  if (!keepOpen) $('#td-wait').innerHTML = wait.length ? `<h2 class="sec"><span>En attente de réponse · <span id="tw-n">${wait.length}</span></span><button class="sec-btn" id="tw-all" type="button">Tout retirer</button></h2><div class="card td-card">${wait.map((w, i) => { const d = Math.floor((Date.now() - w.date) / 864e5);
+    return `<div class="td-swipe" data-wid="${esc(w.id)}"><button type="button" class="td-del" data-hide="${esc(w.id)}"><span style="font-size:1.1rem">✕</span><small>Retirer</small></button><div class="td-w"><a href="${w.acc === 'free' ? '#/free/' + encodeURIComponent(w.folder) + '/' + w.uid : '#/thread/' + encodeURIComponent(w.threadId || w.id)}"><b>${esc(nameOf(w))}</b><span class="tw-s">${esc(w.subject)}</span><small>${d < 1 ? 'Envoyé aujourd’hui' : 'Envoyé il y a ' + d + ' jour' + (d > 1 ? 's' : '')}${w.fid ? (w.done ? ' · relancé, toujours rien' : ' · relance auto ' + esc(new Date(w.due).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }))) : ''}</small></a><button class="btn tw-rel" data-rel="${i}">Relancer</button></div></div>`; }).join('')}</div>` : '';
+  const twCount = () => { const n = $$('#td-wait .td-swipe').length, c = $('#tw-n'); if (c) c.textContent = n; if (!n) $('#td-wait').innerHTML = ''; };
+  // retire un mail de « En attente » (le mail n'est pas supprimé) ; renvoie de quoi annuler
+  const hideOne = id => {
+    const w0 = wait.find(x => x.id === id), row = $$('#td-wait .td-swipe').find(r => r.dataset.wid === id); if (row) row.remove();
+    if (id.startsWith('fw:')) {  // mail marqué « J'attends une réponse » : on arrête le suivi sur le relais
+      rapi('/follow/cancel', { method: 'POST', body: { id: id.slice(3) } }).then(() => loadFollows(true)).catch(e => toast(e.message)); LS.del('todayWait');
+      return () => rapi('/follow', { method: 'POST', body: { acc: w0.acc, threadId: w0.threadId, folder: w0.folder, uid: w0.uid, to: w0.to, toEmail: w0.toEmail, subject: w0.subject, sentAt: w0.date, due: w0.due, days: Math.max(1, Math.round((w0.due - w0.date) / 864e5)), manual: true } }).then(() => { LS.del('todayWait'); return loadFollows(true); });
+    }
+    const l = LS.get('waitHide', []); l.push(id); LS.set('waitHide', l.slice(-300));
+    return () => LS.set('waitHide', LS.get('waitHide', []).filter(x => x !== id));
+  };
+  // glisser à gauche : un peu, le bouton « Retirer » apparaît ; jusqu'au bout, le mail est retiré tout de suite
   if (!keepOpen) $$('#td-wait .td-w').forEach(row => {
     let x0 = 0, y0 = 0, dx = 0, on = null;
     row.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; on = null; $$('#td-wait .td-w[data-open]').forEach(r => { if (r !== row) { r.style.transform = ''; delete r.dataset.open; } }); }, { passive: true });
     row.addEventListener('touchmove', e => { const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0; if (on === null) on = Math.abs(mx) > 8 && Math.abs(mx) > Math.abs(my); if (!on) return;
-      dx = Math.max(-110, Math.min(0, mx + (row.dataset.open ? -96 : 0))); row.style.transition = 'none'; row.style.transform = `translateX(${dx}px)`; }, { passive: true });
-    row.addEventListener('touchend', () => { if (!on) return; row.dataset.sw = Date.now(); row.style.transition = ''; if (dx < -45) { row.style.transform = 'translateX(-96px)'; row.dataset.open = 1; } else { row.style.transform = ''; delete row.dataset.open; } });
+      dx = Math.min(0, mx + (row.dataset.open ? -96 : 0)); row.style.transition = 'none'; row.style.transform = `translateX(${dx}px)`; row.parentNode.classList.toggle('far', dx < -row.offsetWidth * 0.45); }, { passive: true });
+    row.addEventListener('touchend', () => { if (!on) return; row.dataset.sw = Date.now(); row.style.transition = '';
+      if (dx < -row.offsetWidth * 0.45) { row.style.transform = 'translateX(-110%)'; const id = row.parentNode.dataset.wid; setTimeout(() => { const u = hideOne(id); twCount(); undoToast('Retiré de « En attente »', () => Promise.resolve(u()).then(() => renderToday(false, true))); }, 180); return; }
+      if (dx < -45) { row.style.transform = 'translateX(-96px)'; row.dataset.open = 1; } else { row.style.transform = ''; delete row.dataset.open; } });
     // le clic qu'iOS envoie juste après un glissement ne doit ni ouvrir le mail ni refermer le bouton
     row.addEventListener('click', e => { if (Date.now() - (+row.dataset.sw || 0) < 500) { e.preventDefault(); e.stopPropagation(); return; } if (row.dataset.open) { e.preventDefault(); e.stopPropagation(); row.style.transform = ''; delete row.dataset.open; } }, true);
   });
-  if (!keepOpen) $$('[data-hide]').forEach(b => b.onclick = () => {
-    const id = b.dataset.hide;
-    // mail marqué « J'attends une réponse » : on arrête le suivi sur le relais (annulable)
-    if (id.startsWith('fw:')) { const fid = id.slice(3), w0 = wait.find(x => x.id === id);
-      rapi('/follow/cancel', { method: 'POST', body: { id: fid } }).then(() => loadFollows(true)).catch(e => toast(e.message));
-      b.closest('.td-swipe').remove(); LS.del('todayWait'); const h = $('#td-wait .sec'); const n = $$('#td-wait .td-swipe').length; if (h) h.textContent = 'En attente de réponse · ' + n; if (!n) $('#td-wait').innerHTML = '';
-      undoToast('Ne plus attendre', () => rapi('/follow', { method: 'POST', body: { acc: w0.acc, threadId: w0.threadId, folder: w0.folder, uid: w0.uid, to: w0.to, toEmail: w0.toEmail, subject: w0.subject, sentAt: w0.date, due: w0.due, days: Math.max(1, Math.round((w0.due - w0.date) / 864e5)), manual: true } }).then(() => { LS.del('todayWait'); return loadFollows(true); }).then(() => renderToday(false, true)));
-      return; }
-    const l = LS.get('waitHide', []); l.push(id); LS.set('waitHide', l.slice(-200));
-    b.closest('.td-swipe').remove(); const h = $('#td-wait .sec'); const n = $$('#td-wait .td-swipe').length; if (h) h.textContent = 'En attente de réponse · ' + n; if (!n) $('#td-wait').innerHTML = '';
-    undoToast('Retiré de « En attente »', () => { LS.set('waitHide', LS.get('waitHide', []).filter(x => x !== id)); renderToday(false, true); });
-  });
+  if (!keepOpen) $$('[data-hide]').forEach(b => b.onclick = () => { const u = hideOne(b.dataset.hide); twCount(); undoToast('Retiré de « En attente »', () => Promise.resolve(u()).then(() => renderToday(false, true))); });
+  const twAll = $('#tw-all'); if (twAll && !keepOpen) twAll.onclick = () => {
+    const ids = $$('#td-wait .td-swipe').map(r => r.dataset.wid), us = ids.map(hideOne); twCount();
+    undoToast(ids.length + ' mail' + (ids.length > 1 ? 's' : '') + ' retiré' + (ids.length > 1 ? 's' : '') + ' de « En attente »', () => Promise.all(us.map(u => u())).then(() => renderToday(false, true)));
+  };
   if (!keepOpen) $$('[data-rel]').forEach(b => b.onclick = () => { const w = wait[+b.dataset.rel]; state.composeFrom = { mode: 'new', to: w.to && w.to !== w.toEmail ? '"' + w.to.replace(/"/g, '') + '" <' + w.toEmail + '>' : w.toEmail, subject: /^re\s*:/i.test(w.subject) ? w.subject : 'Re: ' + w.subject, prefill: 'Bonjour,\n\nJe me permets de revenir vers vous concernant mon message du ' + new Date(w.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) + '. Avez-vous pu en prendre connaissance ?\n\nBien cordialement,\n' }; location.hash = '#/compose?mode=new&t=' + Date.now(); });
   // Revient aujourd'hui
   $('#td-snz').innerHTML = snz.length ? `<h2 class="sec">Revient aujourd’hui</h2><div class="card td-card">${snz.map(x => `<div class="td-w"><span><b>${esc(x.from || 'Mail')} · ${esc(x.subject)}</b><small>Revient à ${esc(new Date(x.until).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}</small></span></div>`).join('')}</div>` : '';
@@ -117,7 +125,7 @@ async function renderToday(force, quiet) {
   const waitLines = wait.map(w => w.to + ' · ' + w.subject + ' · sans réponse depuis ' + Math.floor((Date.now() - w.date) / 864e5) + ' j');
   const agLines = ag.map(x => (x.allDay ? 'journée' : hm(x.s)) + ' · ' + x.title + (x.loc && !isMapUrl(x.loc) ? ' · ' + x.loc : ''));
   if (settings.ai && relayOn() && mails.length + ag.length + wait.length) {
-    const sig = mails.map(m => m.id).join(',') + '|' + agLines.join(',') + '|' + waitLines.length + '|' + dayKey(now);
+    const sig = 'v2|' + mails.map(m => m.id).join(',') + '|' + agLines.join(',') + '|' + waitLines.length + '|' + dayKey(now);
     let ai = LS.get('todayAI', null);
     if (!ai || ai.sig !== sig || force) {
       try {
@@ -125,11 +133,11 @@ async function renderToday(force, quiet) {
         ai = { sig, r }; LS.set('todayAI', ai);
       } catch (e) { ai = null; }
     }
-    if (ai && ai.r) { resume = ai.r.resume || ''; if (Array.isArray(ai.r.mails)) pick = ai.r.mails.filter(x => mails[x.i]).slice(0, 6).map(x => ({ m: mails[x.i], tag: x.tag || '' })); }
+    if (ai && ai.r) { resume = Array.isArray(ai.r.points) && ai.r.points.length ? ai.r.points.map(String).filter(Boolean).slice(0, 4) : ai.r.resume || ''; if (Array.isArray(ai.r.mails)) pick = ai.r.mails.filter(x => mails[x.i]).slice(0, 6).map(x => ({ m: mails[x.i], tag: x.tag || '' })); }
   }
   if (!$('#td')) return;
-  if (!resume) { const parts = []; parts.push(pick.length ? pick.length + ' mail' + (pick.length > 1 ? 's' : '') + ' à traiter' : 'Aucun mail important en attente'); const timed = ag.filter(x => !x.allDay); if (ag.length) parts.push(ag.length + ' événement' + (ag.length > 1 ? 's' : '') + ' aujourd’hui' + (timed.length ? ', le premier à ' + hm(timed[0].s) : '')); if (wait.length) parts.push(wait.length + ' mail' + (wait.length > 1 ? 's' : '') + ' sans réponse'); resume = parts.join(' · ') + '.'; }
-  $('#td-brief').innerHTML = `<b>✦ En bref</b><span>${esc(resume)}</span>`;
+  if (!resume) { const parts = []; parts.push(pick.length ? pick.length + ' mail' + (pick.length > 1 ? 's' : '') + ' à traiter' : 'Aucun mail important en attente'); const timed = ag.filter(x => !x.allDay); if (ag.length) parts.push(ag.length + ' événement' + (ag.length > 1 ? 's' : '') + ' aujourd’hui' + (timed.length ? ', le premier à ' + hm(timed[0].s) : '')); if (wait.length) parts.push(wait.length + ' mail' + (wait.length > 1 ? 's' : '') + ' sans réponse'); resume = parts.map(x => x.charAt(0).toUpperCase() + x.slice(1) + '.'); }
+  $('#td-brief').innerHTML = `<b>✦ En bref</b>${Array.isArray(resume) ? `<ul class="td-pts">${resume.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<span>${esc(resume)}</span>`}`;
   $('#td-mh').innerHTML = `<span>À traiter${pick.length ? ' · ' + pick.length : ''}</span>${mails.length > pick.length ? `<a class="sec-btn" href="#/list/UNREAD">Tous les non lus<span class="own-n">${state.counts && state.counts.own ? ' · ' + state.counts.own : ''}</span></a>` : ''}`;
   state.showAcc = freeOn(); state.dayMode = false;
   $('#td-mails').innerHTML = pick.length ? pick.map(x => { let h = itemHTML(x.m, 'u'); if (x.tag) h = h.replace('<span class="chips">', `<span class="chips"><span class="chip tagc">${esc(x.tag)}</span>`); return h; }).join('') : '<div class="empty small">Rien qui attende une réponse de ta part.</div>';

@@ -865,3 +865,13 @@ html,body{overscroll-behavior-y:none}
 .msg.fresh{box-shadow:0 0 0 1px var(--line2)}
 .attc{border:1px solid var(--line2)}
 .attc .btn{border-color:var(--line2);color:var(--text)}
+/* 4.29.2 : Aujourd'hui plus lisible */
+.td-pts{margin:2px 0 0;padding:0 0 0 18px;display:flex;flex-direction:column;gap:6px;line-height:1.4}
+.td-pts li::marker{color:var(--accent)}
+.td-w a{gap:1px}
+.td-w b{font-size:.95rem;color:var(--strong)}
+.td-w .tw-s{font-size:.88rem;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td-w small{white-space:normal}
+.td-w .tw-rel{height:34px;font-size:.78rem;padding:0 10px;flex:none}
+.td-del{background:#c0504d;transition:width .15s}
+.td-swipe.far .td-del{width:100%;align-items:flex-end;padding-right:24px}
