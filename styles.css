@@ -760,3 +760,15 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{f
 .msg-atts{margin:2px 14px 10px 62px;font-size:.85rem;color:var(--accent);cursor:pointer}
 .msg-head .to.rcps,.sender-top .to.rcps{white-space:normal;overflow:visible}.msg.collapsed .msg-head .to.rcps{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .msg:not(.collapsed) .msg-atts{display:none}.msg-head .from{white-space:normal}.compose .c-addbtns[hidden]{display:none}
+.compose .c-ccrow{padding:0 4px}
+.c-ccsum{display:flex;align-items:center;gap:6px;width:100%;min-height:48px;background:none;border:none;padding:0;text-align:left;color:var(--text);font-size:.95rem}
+.c-ccsum .k{color:var(--muted);font-size:.85rem}
+.c-ccsum .avs{display:inline-flex;margin:0 6px 0 10px}
+.c-ccsum .av{width:28px;height:28px;border-radius:50%;background:color-mix(in srgb,var(--accent) 22%,var(--surface));color:var(--accent);font-size:.68rem;font-weight:800;display:inline-flex;align-items:center;justify-content:center;border:2px solid var(--surface);margin-left:-8px}
+.c-ccsum .av.more{background:var(--line);color:var(--text)}
+.c-ccsum .eye svg{width:18px;height:18px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round;vertical-align:middle}
+.c-ccsum .chev{margin-left:auto;width:10px;height:10px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s;margin-right:8px}
+.c-ccsum .chev.up{transform:rotate(-135deg)}
+.c-ccbox{overflow:hidden;max-height:0;transition:max-height .25s ease}
+.c-ccbox.op{max-height:600px}
+.c-ccsum *{pointer-events:none}

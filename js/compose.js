@@ -82,10 +82,12 @@ function renderCompose(params) {
     <form class="compose card" id="cform" style="gap:0">
       ${freeOn() ? `<div class="row"><label for="c-from">De</label><select id="c-from" style="flex:1;height:50px;border:none;background:transparent;font-size:1rem;color:var(--text)"><option value="gmail" ${fm ? '' : 'selected'}>${esc(settings.email || 'Gmail')}</option><option value="free" ${fm ? 'selected' : ''}>${esc(settings.freeEmail)}</option></select></div>` : ''}
       <div class="row"><label for="c-to">À</label><textarea id="c-to" class="c-addr" rows="1" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false">${esc(to)}</textarea><button type="button" class="c-book" id="c-book" aria-label="Choisir dans mes contacts"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg></button></div>
-      <div class="row c-addbtns" id="row-addcc"><button type="button" class="linkish" id="c-addcc" ${cc ? 'hidden' : ''}>+ Copie (Cc)</button><button type="button" class="linkish" id="c-addbcc">+ Copie cachée (Cci)</button></div>
-      <div class="row" id="row-cc" ${cc ? '' : 'hidden'}><label for="c-cc">Copie<small>Cc</small></label><textarea id="c-cc" class="c-addr" rows="1" inputmode="email" autocapitalize="off" spellcheck="false">${esc(cc)}</textarea></div>
-      <div class="row" id="row-bcc" hidden><label for="c-bcc">Copie cachée<small>Cci</small></label><textarea id="c-bcc" class="c-addr" rows="1" inputmode="email" autocapitalize="off" spellcheck="false"></textarea></div>
-      <p class="fhint" id="c-bcc-h" hidden style="margin:2px 4px 6px">Copie cachée : ces personnes reçoivent le mail, mais les autres destinataires ne le savent pas.</p>
+      <div class="row c-ccrow"><button type="button" class="c-ccsum" id="c-ccsum" aria-expanded="false"></button></div>
+      <div class="c-ccbox" id="c-ccbox">
+      <div class="row" id="row-cc"><label for="c-cc">Copie<small>Cc</small></label><textarea id="c-cc" class="c-addr" rows="1" inputmode="email" autocapitalize="off" spellcheck="false">${esc(cc)}</textarea></div>
+      <div class="row" id="row-bcc"><label for="c-bcc">Copie cachée<small>Cci</small></label><textarea id="c-bcc" class="c-addr" rows="1" inputmode="email" autocapitalize="off" spellcheck="false"></textarea></div>
+      <p class="fhint" style="margin:2px 4px 6px">Copie cachée : ces personnes reçoivent le mail, mais les autres destinataires ne le savent pas.</p>
+      </div>
       <div class="row"><label for="c-subj">Objet</label><input id="c-subj" type="text" value="${esc(subject)}"></div>
       ${fwdAtts.length ? `<div class="row" style="flex-wrap:wrap;padding:8px 4px">${fwdAtts.map(a => `<span class="chip">${ICON.clip} ${esc(a.name)}</span>`).join(' ')}</div>` : ''}
       <div class="row att-row"><button type="button" class="btn" id="c-att">${ICON.clip}Joindre une photo ou un fichier</button><input type="file" id="c-file" multiple hidden></div>
@@ -114,7 +116,7 @@ function renderCompose(params) {
   const old = LS.get(dKey, null);
   if (old && Date.now() - old.at < 14 * 864e5 && (old.body !== body || old.to !== to)) {
     $('#c-to').value = old.to || ''; $('#c-cc').value = old.cc || ''; $('#c-bcc').value = old.bcc || ''; $('#c-subj').value = old.subject || ''; ta.value = old.body || '';
-    if (old.cc) { $('#row-cc').hidden = false; $('#c-addcc').hidden = true; } if (old.bcc) { $('#row-bcc').hidden = false; $('#c-bcc-h').hidden = false; $('#c-addbcc').hidden = true; }
+
     if (old.from && $('#c-from')) $('#c-from').value = old.from;
     toast('Brouillon du ' + new Date(old.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' restauré', { label: 'Repartir de zéro', run: () => { dropDraft(); renderCompose(params); } });
   }
@@ -145,10 +147,19 @@ function renderCompose(params) {
   $('#back').onclick = e => { e.preventDefault(); if (dirty()) { clearTimeout(dT); LS.set(dKey, snap()); toast('Brouillon enregistré', { label: 'Supprimer', run: () => { dropDraft(); toast('Brouillon supprimé'); } }); } else dropDraft(); goBack(); };
   $('#c-book').onclick = () => contactPicker($('#c-to'), saveDraft);
   // Copie / copie cachée : chacune son bouton, bien nommée
-  const addRow = () => { $('#row-addcc').hidden = $('#c-addcc').hidden && $('#c-addbcc').hidden; };
-  $('#c-addcc').onclick = () => { $('#row-cc').hidden = false; $('#c-addcc').hidden = true; addRow(); $('#c-cc').focus(); };
-  $('#c-addbcc').onclick = () => { $('#row-bcc').hidden = false; $('#c-bcc-h').hidden = false; $('#c-addbcc').hidden = true; addRow(); $('#c-bcc').focus(); };
-  if ($('#c-bcc').value.trim()) $('#c-addbcc').click();
+  // Copie / copie cachée : une ligne résumé (initiales de chacun, même replié) ; un appui ouvre, un second referme
+  const ccSum = () => {
+    const ini = sel => splitAddrs($(sel).value).map(parseAddr).filter(a => a.email).map(a => `<span class="av" title="${esc(a.name || a.email)}">${esc(initials(a.name && a.name !== a.email ? a.name : a.email.split('@')[0]))}</span>`);
+    const c = ini('#c-cc'), b = ini('#c-bcc'), open = $('#c-ccbox').classList.contains('op');
+    const grp = l => `<span class="avs">${l.slice(0, 4).join('')}${l.length > 4 ? `<span class="av more">+${l.length - 4}</span>` : ''}</span>`;
+    const html = (c.length || b.length ? `${c.length ? `<span class="k">Copie</span>${grp(c)}` : ''}${b.length ? `<span class="k">Cachée</span>${grp(b)}<span class="eye" aria-label="copie cachée">${ICON_EYE_OFF}</span>` : ''}` : '<span class="k">Copie, copie cachée</span>')
+      + `<span class="chev ${open ? 'up' : ''}" aria-hidden="true"></span>`;
+    if ($('#c-ccsum').innerHTML !== html) $('#c-ccsum').innerHTML = html;
+    $('#c-ccsum').setAttribute('aria-expanded', open);
+  };
+  $('#c-ccsum').onclick = () => { const o = $('#c-ccbox').classList.toggle('op'); ccSum(); if (o) setTimeout(() => ($('#c-cc').value ? $('#c-bcc') : $('#c-cc')).focus(), 260); else { const a = document.activeElement; if (a && a.closest && a.closest('#c-ccbox')) a.blur(); } };
+  ['#c-cc', '#c-bcc'].forEach(x => { $(x).addEventListener('input', ccSum); $(x).addEventListener('blur', ccSum); });
+  ccSum();
   // Plusieurs destinataires : un par ligne, tous visibles
   $$('.c-addr').forEach(el => {
     const fit = () => { el.style.height = 'auto'; el.style.height = Math.max(50, el.scrollHeight) + 'px'; };
@@ -359,6 +370,7 @@ async function gmailAlreadySent(o) {
     return !!(r && r.messages && r.messages.length);
   } catch (e) { return false; }
 }
+const ICON_EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.1A10 10 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-3 3.5M6.2 7.6A17 17 0 0 0 3 12s4 6 9 6a9 9 0 0 0 4.2-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 function buildRaw(o) { return toUrlB64(btoa(buildMime(o))); }
 function buildMime(o) {
   const h = [];
