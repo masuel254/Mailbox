@@ -779,7 +779,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{f
 .c-optb .bd{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;border-radius:9px;background:var(--accent);color:#1b1404;font-size:.7rem;font-weight:800;display:inline-flex;align-items:center;justify-content:center;padding:0 4px}
 .c-optb .bd[hidden]{display:none}
 .c-optbox{overflow:hidden;max-height:0;padding:0 12px;margin:0;transition:max-height .25s ease,padding .25s,margin .25s;border-width:0}
-.c-optbox.op{max-height:400px;padding:4px 12px;margin:0 0 10px;border-width:1px}
+.c-optbox.op{max-height:1600px;padding:4px 12px;margin:0 0 10px;border-width:1px}
 .c-sw{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid var(--line)}
 .c-sw:last-child{border-bottom:none}
 .c-sw .ic{width:24px;text-align:center;flex:none;color:var(--muted)}
@@ -800,7 +800,7 @@ html,body{overscroll-behavior-y:none}
 /* Panneau « Rédiger avec l'IA » (écran Écrire) */
 .c-aib svg{fill:none;stroke:var(--accent)}
 .c-aib.on{background:rgba(242,184,75,.15)}
-.c-aibox.op{max-height:720px;padding:10px 12px}
+.c-aibox.op{max-height:1600px;padding:10px 12px}
 .c-aibox .ai-h{display:flex;align-items:center;gap:8px;color:var(--accent);margin:2px 0 8px}
 .c-aibox .ai-h svg{width:18px;height:18px;fill:none;stroke:var(--accent);stroke-width:2}
 .c-aibox textarea{width:100%;box-sizing:border-box;min-height:56px;border:1px solid var(--line2);border-radius:12px;background:var(--bg);color:var(--text);padding:10px;font:inherit;font-size:max(16px,1rem);resize:none}
