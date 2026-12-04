@@ -875,3 +875,17 @@ html,body{overscroll-behavior-y:none}
 .td-w .tw-rel{height:34px;font-size:.78rem;padding:0 10px;flex:none}
 .td-del{background:#c0504d;transition:width .15s}
 .td-swipe.far .td-del{width:100%;align-items:flex-end;padding-right:24px}
+/* 4.30 : Dropbox */
+.attc .dbx-b{width:42px;padding:0;display:flex;align-items:center;justify-content:center}
+.attc .dbx-b svg,.am-t svg,.dbx-r svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.attc .dbx-b.done{color:var(--accent);border-color:var(--accent-fill)}
+.am-t{display:flex;align-items:center;gap:8px}
+.dbx-r{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 12px;margin:0 0 6px;border-radius:12px;background:var(--surface);border:1px solid var(--line);color:var(--text);font:inherit}
+.dbx-r span{flex:1;min-width:0;display:flex;flex-direction:column}
+.dbx-r b{font-weight:600;font-size:.92rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dbx-r small{font-size:.75rem;color:var(--muted)}
+.dbx-r.on{border:2px solid var(--accent);padding:10px 11px}
+.dbx-r.on svg{color:var(--accent)}
+.dbx-browse{color:var(--accent)}
+.dbx-steps{margin:6px 0 12px;padding-left:20px;display:flex;flex-direction:column;gap:8px;line-height:1.45;font-size:.9rem}
+.dbx-uri{display:flex;gap:8px;align-items:center;margin-top:6px}.dbx-uri code{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.78rem;padding:6px 8px;border-radius:8px;background:var(--bg);border:1px solid var(--line2)}

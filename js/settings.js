@@ -25,6 +25,13 @@ async function mailboxStats() {
 }
 function renderSettings() {
   const hq = new URLSearchParams((location.hash.split('?')[1]) || '');
+  if (hq.get('dbx')) {
+    const r = hq.get('dbx');
+    if (r === 'ok') { settings.dropbox = true; saveSettings(); toast('Dropbox connecté : bouton Dropbox sur chaque pièce jointe'); }
+    else toast(({ refus: 'Autorisation Dropbox refusée', cle: 'Clé d’appli Dropbox invalide', session: 'Délai dépassé, recommence' })[r] || 'Connexion Dropbox échouée : vérifie l’adresse de retour et les permissions');
+    history.replaceState(null, '', location.pathname + '#/settings');
+    setTimeout(() => { const d = $('details[data-set="dropbox"]'); if (d) d.open = true; }, 50);
+  }
   if (hq.get('relay')) {
     const r = hq.get('relay');
     if (r === 'gmail-ok') { settings.relayGmail = true; LS.del('rtoken'); saveSettings(); state.lists = {}; toast('Gmail relié au relais : plus de reconnexion toutes les heures'); }
@@ -55,6 +62,8 @@ function renderSettings() {
       <button class="btn ${relayOn() ? '' : 'primary'}" id="s-rconn">${relayOn() ? 'Vérifier la connexion' : 'Connecter le relais'}</button>
       <div id="s-rstate" style="display:flex;flex-direction:column;gap:10px"></div>
     </section></details>
+    <details class="set" data-set="dropbox" ${relayOn() ? '' : 'hidden'}><summary><span class="set-t">Dropbox</span><span class="set-s" id="dbx-sum">${settings.dropbox ? 'Connecté' : 'Non connecté'}</span><span class="chev" aria-hidden="true"></span></summary>
+    <section class="card" id="s-dbx"><p class="fhint">Chargement…</p></section></details>
     <details class="set" data-set="badge" ${relayOn() ? 'hidden' : ''}><summary><span class="set-t">Pastille sur l'icône</span><span class="chev" aria-hidden="true"></span></summary>
     <section class="card" ${relayOn() ? 'hidden' : ''}>
       <p>Affiche le nombre de mails non lus sur l'icône de l'appli. iOS exige pour cela l'autorisation des notifications, et l'appli doit être installée sur l'écran d'accueil.</p>
@@ -126,6 +135,40 @@ function renderSettings() {
     settings.primaryOnly = e.target.checked; saveSettings(); state.lists = {};
     if (relayOn() && relayGmailOn()) { try { await rapi('/prefs', { method: 'POST', body: { primaryOnly: settings.primaryOnly } }); } catch (er) { toast('Relais : ' + er.message); } }
     toast(settings.primaryOnly ? 'Réception : Principal seulement' : 'Réception complète'); setTimeout(updateBadge, 2500);
+  };
+  if (relayOn()) fillDropbox();
+}
+
+// Réglages › Dropbox : état de la connexion, ou mode d'emploi pour créer l'appli Dropbox (2 minutes, une seule fois)
+async function fillDropbox() {
+  const box = $('#s-dbx'); if (!box) return;
+  const cb = settings.relayUrl.replace(/\/$/, '') + '/auth/dropbox/callback';
+  let st = { on: !!settings.dropbox, name: '' };
+  try { st = await rapi('/dropbox/status'); } catch (e) {}
+  if (!$('#s-dbx')) return;
+  if (!!st.on !== !!settings.dropbox) { settings.dropbox = !!st.on; saveSettings(); }
+  const sum = $('#dbx-sum'); if (sum) sum.textContent = st.on ? 'Connecté' : 'Non connecté';
+  if (st.on) {
+    box.innerHTML = `<div class="lab-row" style="padding:0"><span class="nm">Connecté${st.name ? ' : ' + esc(st.name) : ''}<br><span style="font-size:.75rem;color:var(--muted)">Bouton Dropbox sur chaque pièce jointe. Le relais envoie le fichier directement, rien ne passe par l’iPhone.</span></span><button class="btn" style="height:40px" id="dbx-off">Déconnecter</button></div>`;
+    $('#dbx-off').onclick = async () => { if (!await askConfirm('Déconnecter Dropbox ?\nTes fichiers déjà enregistrés restent dans Dropbox.', 'Déconnecter')) return; try { await rapi('/dropbox', { method: 'DELETE' }); } catch (e) {} settings.dropbox = false; saveSettings(); fillDropbox(); };
+    return;
+  }
+  box.innerHTML = `<p>Pour enregistrer une pièce jointe dans ton Dropbox. À faire une seule fois :</p>
+    <ol class="dbx-steps">
+      <li>Ouvre <a href="https://www.dropbox.com/developers/apps/create" target="_blank" rel="noopener">dropbox.com/developers/apps</a> et touche <b>Create app</b>.</li>
+      <li>Choisis <b>Scoped access</b>, puis <b>Full Dropbox</b>, donne un nom (par ex. MailBox Samuel) et crée.</li>
+      <li>Onglet <b>Permissions</b> : coche <b>files.metadata.read</b>, <b>files.content.read</b> et <b>files.content.write</b>, puis <b>Submit</b>.</li>
+      <li>Onglet <b>Settings</b>, rubrique <b>Redirect URIs</b> : colle cette adresse puis <b>Add</b>.<div class="dbx-uri"><code>${esc(cb)}</code><button class="btn" style="height:36px;flex:none" id="dbx-cp">Copier</button></div></li>
+      <li>Toujours dans <b>Settings</b>, copie l’<b>App key</b> (pas l’App secret) et colle-la ci-dessous.</li>
+    </ol>
+    <label class="f">App key<input id="dbx-key" value="${esc(LS.get('dbxKey', ''))}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="15 lettres et chiffres"></label>
+    <button class="btn primary" id="dbx-go">Connecter Dropbox</button>
+    <p class="fhint">Dropbox te demande ton accord sur sa propre page : ton mot de passe ne passe jamais par l’appli ni par moi.</p>`;
+  $('#dbx-cp').onclick = () => { try { navigator.clipboard.writeText(cb); toast('Adresse copiée'); } catch (e) { toast('Copie impossible : sélectionne le texte'); } };
+  $('#dbx-go').onclick = () => {
+    const k = $('#dbx-key').value.trim(); if (!/^[a-z0-9]{8,40}$/i.test(k)) { toast('Colle l’App key (lettres et chiffres)'); return; }
+    LS.set('dbxKey', k);
+    location.href = settings.relayUrl.replace(/\/$/, '') + '/auth/dropbox/start?' + new URLSearchParams({ t: settings.relayToken, key: k });
   };
 }
 

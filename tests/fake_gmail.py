@@ -12,6 +12,7 @@ window.fetch=async(u,o)=>{u=String(u);const J=x=>new Response(JSON.stringify(x),
  if(!u.includes('googleapis'))return _f(u,o);
  if(u.includes('/threads?'))return J({threads:[{id:'t1'},{id:'t2'}]});
  let m=u.match(/threads\\/(t\\d)(\\?|$)/); if(m)return J(window.__T[m[1]]);
+ if(u.includes('/attachments/'))return J({data:'JVBERi0xLjQgdGVzdA'});
  if(u.includes('/modify'))return J({});
  if(u.includes('labels/INBOX'))return J({threadsUnread:1});
  if(u.match(/labels\\/Label/))return J({threadsUnread:2});

@@ -111,6 +111,7 @@ const GUIDE = [
     <p>Les onglets <b>Tous / Gmail / Free</b> filtrent par boîte, avec le nombre de non lus de chacune. Le bouton <b>Non lus</b> n'affiche que ceux-là.</p>
     <p><b>Tout marquer lu</b> (à droite de « Non lus ») passe toute la boîte en lu, avec Annuler.</p>
     <p>Une 📎 dans la liste signale un mail avec pièce jointe ; dans le mail, les pièces jointes s’affichent en cartes en haut, avant le texte, avec <b>Ouvrir</b>.</p>
+    <p><b>Dropbox</b> : une fois connecté (Réglages › Dropbox), chaque pièce jointe a un bouton nuage. Le nom est proposé avec la date devant, et le dossier d’après le classement du mail (la 2e fois, l’appli se souvient où vont les mails de ce dossier). Tu peux aussi choisir un dossier récent ou parcourir ton Dropbox.</p>
     <p>Dans un mail, la barre d'actions : <b>Archiver</b>, <b>Supprimer</b>, <b>Plus tard</b> (ou <b>J’attends</b> sur un mail que tu as envoyé), <b>Classer</b> et <b>⋯ Plus</b>, qui ouvre les autres : Non lu, Suivre, À faire, Agenda, Toujours garder, Tous ses mails, <b>Bloquer l’expéditeur</b>. En bas : <b>Répondre</b>, <b>À tous</b>, <b>Transférer</b>. Les citations des anciens messages sont repliées.</p>
     <p><b>Se désabonner</b> : sur une newsletter, une barre en haut du mail permet de se désinscrire en un appui.</p>
     <p>Réglages › Affichage › <b>Principal seulement</b> masque Promotions, Réseaux sociaux, etc. de la réception et du compteur.</p>`],
@@ -496,4 +497,66 @@ function deleteFolderSheet(x, all) {
     toast(err ? 'Échec : ' + err : 'Dossier supprimé');
     renderLabels();
   };
+}
+
+/* ---------- Dropbox : enregistrer une pièce jointe (choix du nom et du dossier) ----------
+   Le relais va chercher la pièce jointe lui-même et l'envoie dans Dropbox. Dossier proposé d'après le classement du mail. */
+function dbxSheet(a, src, ctx, fetcher, btn) {
+  const d = new Date(ctx.date || Date.now()), ym = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  const base = String(a.name || 'piece-jointe').trim();
+  let chosen = null, cur = '';
+  const hint = (ctx.hints || [])[0] || '';
+  const byHint = LS.get('dbxByHint', {}), recent = LS.get('dbxRecent', []);
+  const row = (p, sub, on) => `<button type="button" class="dbx-r ${on ? 'on' : ''}" data-p="${esc(p)}">${ICON.folder}<span><b>${esc(p.split('/').filter(Boolean).join(' / ') || 'Dropbox (racine)')}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`;
+  const main = () => {
+    const sug = [];
+    (ctx.hints || []).forEach(h => { if (byHint[h] && !sug.includes(byHint[h])) sug.push(byHint[h]); });
+    if (!chosen && sug[0]) chosen = sug[0];
+    openSheet(`<span class="grip"></span><h2 class="am-t">${ICON.dropbox} Enregistrer dans Dropbox</h2>
+      <label class="f">Nom du fichier<input id="dbx-n" value="${esc(/^\d{4}-\d{2} /.test(base) ? base : ym + ' ' + base)}" autocomplete="off" spellcheck="false"></label>
+      <div id="dbx-sug">${sug.length ? `<p class="fhint">Proposé, d’après le dossier ${esc(hint)}</p>${sug.map(p => row(p, '', p === chosen)).join('')}` : hint ? `<p class="fhint">Je cherche un dossier « ${esc(hint)} » dans ton Dropbox…</p>` : ''}</div>
+      ${recent.filter(p => !sug.includes(p)).length ? `<p class="fhint">Récents</p>${recent.filter(p => !sug.includes(p)).slice(0, 4).map(p => row(p, '', p === chosen)).join('')}` : ''}
+      <button type="button" class="dbx-r dbx-browse" id="dbx-browse">${ICON.search}<span><b>Parcourir mon Dropbox…</b>${chosen && !sug.includes(chosen) && !recent.includes(chosen) ? `<small>Choisi : ${esc(chosen)}</small>` : ''}</span></button>
+      <div class="cfm-a" style="margin-top:14px"><button class="btn" data-close>Annuler</button><button class="btn primary" id="dbx-go">Enregistrer</button></div>`);
+    bind();
+    // premier enregistrement pour ce dossier : on cherche un dossier Dropbox du même nom
+    if (!sug.length && hint) rapi('/dropbox/find', { method: 'POST', body: { q: hint } }).then(r => {
+      const box = $('#dbx-sug'); if (!box) return; const it = (r.items || []).slice(0, 3);
+      if (!chosen && it[0]) chosen = it[0].path;
+      box.innerHTML = it.length ? `<p class="fhint">Proposé, d’après le dossier ${esc(hint)}</p>${it.map(x => row(x.path, '', x.path === chosen)).join('')}` : `<p class="fhint">Pas de dossier « ${esc(hint)} » dans ton Dropbox : choisis-en un ci-dessous.</p>`;
+      bind();
+    }).catch(() => { const box = $('#dbx-sug'); if (box) box.innerHTML = ''; });
+  };
+  const bind = () => {
+    $$('#sheet .dbx-r[data-p]').forEach(b => b.onclick = () => { chosen = b.dataset.p; $$('#sheet .dbx-r[data-p]').forEach(x => x.classList.toggle('on', x === b)); });
+    const br = $('#dbx-browse'); if (br) br.onclick = () => { const n = $('#dbx-n'); if (n) nameVal = n.value; browse(chosen || ''); };
+    const go = $('#dbx-go'); if (go) go.onclick = () => save();
+  };
+  let nameVal = null;
+  const browse = async p => {
+    cur = p;
+    openSheet(`<span class="grip"></span><h2 class="am-t">${ICON.folder} ${esc(p.split('/').filter(Boolean).pop() || 'Dropbox')}</h2><p class="fhint">${esc(p || '/')}</p><div id="dbx-l"><div class="loading">Chargement…</div></div>
+      <div class="cfm-a" style="margin-top:14px"><button class="btn" id="dbx-up">${p ? '‹ Dossier parent' : '‹ Retour'}</button><button class="btn primary" id="dbx-pick">Choisir ce dossier</button></div>`);
+    $('#dbx-up').onclick = () => p ? browse(p.split('/').slice(0, -1).join('/')) : main();
+    $('#dbx-pick').onclick = () => { chosen = p || '/'; main(); if (nameVal !== null) { const n = $('#dbx-n'); if (n) n.value = nameVal; } };
+    try {
+      const r = await rapi('/dropbox/list', { method: 'POST', body: { path: p } }); if (cur !== p) return;
+      $('#dbx-l').innerHTML = (r.items || []).length ? r.items.map(x => `<button type="button" class="dbx-r" data-in="${esc(x.path)}">${ICON.folder}<span><b>${esc(x.name)}</b></span><span class="chev-r" aria-hidden="true"></span></button>`).join('') : '<p class="fhint">Aucun sous-dossier ici.</p>';
+      $$('#dbx-l [data-in]').forEach(b => b.onclick = () => browse(b.dataset.in));
+    } catch (e) { $('#dbx-l').innerHTML = `<p class="fhint">${esc(e.message)}</p>`; }
+  };
+  const save = async () => {
+    const name = ($('#dbx-n') || {}).value || base, path = chosen && chosen !== '/' ? chosen : '';
+    const go = $('#dbx-go'); go.disabled = true; go.textContent = 'Envoi…';
+    try {
+      const body = { src, path, name };
+      if (src.acc === 'gmail' && !settings.relayGmail) body.data = await fetcher(a);  // Gmail pas relié au relais : le fichier part de l'iPhone
+      const r = await rapi('/dropbox/save', { method: 'POST', body });
+      LS.set('dbxRecent', [path || '/'].concat(LS.get('dbxRecent', []).filter(x => x !== (path || '/'))).slice(0, 6));
+      if (ctx.hints && ctx.hints.length) { const m = LS.get('dbxByHint', {}); ctx.hints.forEach(h => { m[h] = path || '/'; }); LS.set('dbxByHint', m); }
+      closeSheet(); toast('Enregistré dans Dropbox › ' + ((path || '').split('/').filter(Boolean).pop() || 'racine'));
+      if (btn) { btn.classList.add('done'); btn.setAttribute('aria-label', 'Enregistré dans Dropbox'); btn.innerHTML = ICON.check; }
+    } catch (e) { go.disabled = false; go.textContent = 'Enregistrer'; toast(e.message); }
+  };
+  main();
 }

@@ -177,7 +177,7 @@ async function renderFree(folder, uid) {
     </div>`;
   $('#back').onclick = e => { e.preventDefault(); goBack(); };
   const att = a => a.data ? Promise.resolve(a.data) : cachedFetch('fatt:' + folder + ':' + uid + ':' + a.idx, () => rapi('/free/attachment?' + new URLSearchParams({ folder, uid, idx: a.idx })).then(r => r.data), 'att').then(d => { a.data = d; return d; });
-  renderBody(null, $('#msgs .content'), { acc: { html: fixMojibake(m.html), text: fixMojibake(m.text), att: m.attachments || [] }, att });
+  renderBody(null, $('#msgs .content'), { acc: { html: fixMojibake(m.html), text: fixMojibake(m.text), att: m.attachments || [] }, att, src: { acc: 'free', folder, uid }, ctx: { date: m.date, hints: [isTrashFolder(folder) || /^inbox$/i.test(folder) ? '' : String(folder).split(/[/.]/).pop()].filter(Boolean) } });
   const move = async (to, label) => { hideGone([id]); patchCached(id, () => null); goBack(); toast(label); try { await rapi('/free/move', { method: 'POST', body: { folder, uids: [uid], to } }); badgeNow(0); } catch (e) { if (isNetErr(e)) queueAction({ t: 'act', ids: [id], kind: to === 'TRASH' ? 'trash' : 'archive' }); else { gone.delete(id); toast('Free : ' + e.message); refreshVisibleList(); } } };
   $('#t-archive').onclick = () => move('ARCHIVE', 'Archivé');
   { const ut = $('#t-untrash'); if (ut) ut.onclick = async () => { ut.disabled = true; try { await rapi('/free/move', { method: 'POST', body: { folder, uids: [uid], to: 'INBOX' } }); hideGone([id]); patchCached(id, () => null); Object.keys(state.lists).filter(k => k === 'INBOX' || k === 'TRASH').forEach(k => delete state.lists[k]); badgeNow(0); toast('Remis dans la réception Free'); goBack(); } catch (e) { ut.disabled = false; toast('Free : ' + e.message); } }; }
@@ -382,8 +382,11 @@ function renderBody(m, container, pre) {
       const [lab, type, cls] = kind(a);
       const c = document.createElement('div');
       c.className = 'attc';
-      c.innerHTML = `<span class="thumb ${cls}">${esc(lab)}</span><span class="t"><b>${esc(a.name)}</b><small>${type} · ${esc(fmtSize(a.size))}</small></span><button class="btn">Ouvrir</button>`;
+      c.innerHTML = `<span class="thumb ${cls}">${esc(lab)}</span><span class="t"><b>${esc(a.name)}</b><small>${type} · ${esc(fmtSize(a.size))}</small></span><button class="btn">Ouvrir</button>${settings.dropbox && relayOn() ? `<button class="btn dbx-b" aria-label="Enregistrer dans Dropbox">${ICON.dropbox}</button>` : ''}`;
       const btn = $('button', c);
+      const db = $('.dbx-b', c);
+      // Dropbox : le relais reçoit où trouver la pièce jointe (Gmail : message + pièce ; Free : dossier + numéro)
+      if (db) db.onclick = () => dbxSheet(a, pre ? Object.assign({}, pre.src, { idx: a.idx }) : { acc: 'gmail', mid: m.id, att: a.id }, pre ? pre.ctx || {} : { date: +m.internalDate, hints: (m.labelIds || []).map(id => (labelById(id) || {}).name).filter(Boolean).map(n => n.split('/').pop()) }, fetcher, db);
       btn.onclick = () => openAttachment(fetcher, a, btn);
       $('.t', c).onclick = () => btn.click();
       if (cls === 'img' && (a.size || 0) < 3e6) fetcher(a).then(d => { const th = $('.thumb', c); th.style.backgroundImage = `url(data:${a.mime || 'image/jpeg'};base64,${d})`; th.textContent = ''; }).catch(() => {});

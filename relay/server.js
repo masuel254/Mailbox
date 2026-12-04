@@ -24,6 +24,7 @@ const C = {
   vapidSubject: process.env.VAPID_SUBJECT || 'mailto:admin@example.com',
   dataDir: process.env.DATA_DIR || '/data',
   gBase: process.env.GAPI_BASE || 'https://gmail.googleapis.com',
+  dbxApi: process.env.DBX_API || 'https://api.dropboxapi.com', dbxContent: process.env.DBX_CONTENT || 'https://content.dropboxapi.com', dbxWeb: process.env.DBX_WEB || 'https://www.dropbox.com',
   oauthUrl: process.env.GOAUTH_URL || 'https://oauth2.googleapis.com/token',
   pollMs: +(process.env.POLL_SECONDS || 60) * 1000,
   aiUrl: process.env.AI_URL || 'https://api.groq.com/openai/v1/chat/completions',
@@ -990,7 +991,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.29.2';
+const RELAY_V = '4.30.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -1845,6 +1846,33 @@ async function pollOnce() {
 }
 
 /* ---------- Routes ---------- */
+/* ---------- Dropbox : enregistrer une pièce jointe ----------
+   Connexion PKCE (aucun secret d'appli) : le relais garde seulement le jeton de renouvellement, chiffré.
+   Le relais va chercher lui-même la pièce jointe dans Gmail ou Free et l'envoie à Dropbox : rien ne passe par l'iPhone. */
+let dbxTok = null;
+const dbxStates = new Map();
+async function dbxToken() {
+  if (!S.dropbox) throw Object.assign(new Error('Dropbox n’est pas connecté (Réglages › Dropbox)'), { code: 409 });
+  if (dbxTok && dbxTok.exp > Date.now() + 60000) return dbxTok.t;
+  const r = await fetch(C.dbxApi + '/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(20000),
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: dec(S.dropbox.refresh), client_id: S.dropbox.appKey }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { if (j.error === 'invalid_grant') { S.dropbox = null; save(); } throw Object.assign(new Error('Dropbox : ' + (j.error_description || j.error || r.status)), { code: 401 }); }
+  dbxTok = { t: j.access_token, exp: Date.now() + (j.expires_in || 14400) * 1000 };
+  return dbxTok.t;
+}
+// l'en-tête Dropbox-API-Arg n'accepte que de l'ASCII : « Santé » s'écrit Santé
+const dbxArg = o => JSON.stringify(o).replace(/[\u007f-￿]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+async function dbx(ep, body) {
+  const t = await dbxToken();
+  const r = await fetch(C.dbxApi + '/2/' + ep, { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(body === undefined ? null : body), signal: AbortSignal.timeout(30000) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw Object.assign(new Error('Dropbox : ' + ((j && j.error_summary) || r.status)), { code: r.status === 401 ? 401 : r.status === 409 ? 404 : 502 });
+  return j;
+}
+const dbxClean = s => String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+const dbxPath = p => { const x = '/' + String(p || '').split('/').map(dbxClean).filter(Boolean).join('/'); return x === '/' ? '' : x; };
+
 const routes = {
   'POST /timetree/account': async (q, b) => {
     const user = String(b.email || '').trim().toLowerCase();
@@ -2142,6 +2170,35 @@ const routes = {
     'MAILS NON LUS :\n' + (b.mails || []).slice(0, 40).map(x => x.i + '. ' + x.from + (x.email ? ' <' + x.email + '>' : '') + ' · ' + x.subject + ' · ' + String(x.snippet || '').slice(0, 160)).join('\n') + '\n\nAGENDA DU JOUR :\n' + ((b.agenda || []).join('\n') || 'rien') + '\n\nSANS RÉPONSE :\n' + ((b.waiting || []).join('\n') || 'rien'), 900),
   'POST /ai/summary': async (q, b) => aiCall('Tu résumes un mail ou un échange de mails pour Samuel, en français, de façon factuelle (n’invente rien). Date du jour : ' + (b.today || '') + '. Réponds UNIQUEMENT en JSON {"resume":"2 à 3 phrases","points":["…"],"chronologie":[{"date":"JJ/MM","qui":"…","fait":"…"}],"engagements":[{"qui":"…","quoi":"…","quand":"… ou vide"}],"echeances":[{"quoi":"…","date":"AAAA-MM-JJ"}]}. Listes vides si rien. Chronologie seulement s’il y a plusieurs messages.', String(b.text || '').slice(0, 14000), 1800),
   // Écran Écrire : rédige, met au propre ou ajuste un mail (réponse, transfert ou nouveau mail), avec ou sans consigne
+  'GET /dropbox/status': async () => ({ on: !!S.dropbox, name: (S.dropbox && S.dropbox.name) || '', email: (S.dropbox && S.dropbox.email) || '' }),
+  'DELETE /dropbox': async () => { S.dropbox = null; dbxTok = null; save(); return { ok: true }; },
+  // sous-dossiers d'un dossier Dropbox ('' = racine)
+  'POST /dropbox/list': async (q, b) => {
+    const out = []; let r = await dbx('files/list_folder', { path: dbxPath(b.path), limit: 2000 });
+    for (let n = 0; ; n++) { (r.entries || []).forEach(e => { if (e['.tag'] === 'folder') out.push({ name: e.name, path: e.path_display }); }); if (!r.has_more || n > 4) break; r = await dbx('files/list_folder/continue', { cursor: r.cursor }); }
+    return { items: out.sort((x, y) => x.name.localeCompare(y.name, 'fr')) };
+  },
+  // dossiers dont le nom ressemble au dossier du mail (Santé → /Documents/Santé)
+  'POST /dropbox/find': async (q, b) => {
+    const qq = dbxClean(b.q); if (!qq) return { items: [] };
+    const r = await dbx('files/search_v2', { query: qq, options: { filename_only: true, file_categories: [{ '.tag': 'folder' }], max_results: 6 } });
+    return { items: (r.matches || []).map(m => m.metadata && m.metadata.metadata).filter(m => m && m['.tag'] === 'folder').map(m => ({ name: m.name, path: m.path_display })) };
+  },
+  'POST /dropbox/save': async (q, b) => {
+    const name = dbxClean(b.name); if (!name) throw Object.assign(new Error('nom de fichier vide'), { code: 400 });
+    let data;
+    if (b.src && b.src.acc === 'free') data = Buffer.from((await freeAttachment(b.src.folder || 'INBOX', +b.src.uid, +b.src.idx)).data, 'base64');
+    else if (b.src && b.src.acc === 'gmail' && S.gmail) { const r = await gapi('messages/' + encodeURIComponent(b.src.mid) + '/attachments/' + encodeURIComponent(b.src.att)); data = Buffer.from(String(r.data || '').replace(/-/g, '+').replace(/_/g, '/'), 'base64'); }
+    else if (b.data) data = Buffer.from(String(b.data), 'base64');  // Gmail pas relié au relais : l'appli envoie le fichier
+    else throw Object.assign(new Error('pièce jointe introuvable'), { code: 400 });
+    const t = await dbxToken();
+    const r = await fetch(C.dbxContent + '/2/files/upload', { method: 'POST', signal: AbortSignal.timeout(120000),
+      headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': dbxArg({ path: dbxPath(b.path) + '/' + name, mode: 'add', autorename: true, mute: false }) }, body: data });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw Object.assign(new Error('Dropbox : ' + ((j && j.error_summary) || r.status)), { code: r.status === 401 ? 401 : 502 });
+    log('Dropbox : ' + data.length + ' o enregistrés');
+    return { ok: true, path: j.path_display, name: j.name };
+  },
   'POST /ai/write': async (q, b) => {
     const mode = ['reply', 'all', 'fwd', 'new'].includes(b.mode) ? b.mode : 'new', adj = { autre: 'Propose une autre version, différente de la précédente, même idée.', court: 'Raccourcis nettement le texte, garde l’essentiel.', formel: 'Rends le texte plus formel et soutenu.' }[b.adjust] || '';
     const sys = 'Tu rédiges un mail pour Samuel, en français, comme lui l’écrirait : naturel, clair, phrases courtes, sans formules creuses, sans tirets cadratins ni listes à puces sauf si nécessaire. N’invente aucun fait, date, montant ou engagement qui ne figure ni dans la consigne ni dans le mail d’origine ; si une info manque, écris [à compléter]. Date du jour : ' + String(b.today || '').slice(0, 40) + '. '
@@ -2330,6 +2387,29 @@ const server = http.createServer(async (req, res) => {
       try { S.gmail.email = (await gapi('profile')).emailAddress; } catch (e) {}
       save(); poll().catch(() => {});
       return redirect(res, C.appUrl + '#/settings?relay=gmail-ok');
+    }
+    // Connexion Dropbox (navigation) : clé d'appli seulement, sécurité PKCE
+    if (req.method === 'GET' && u.pathname === '/auth/dropbox/start') {
+      if (!authed(req, q)) return send(res, 401, { error: 'code d’accès invalide' });
+      const key = String(q.get('key') || '').trim(); if (!/^[a-z0-9]{8,40}$/i.test(key)) return redirect(res, C.appUrl + '#/settings?dbx=cle');
+      const st = crypto.randomBytes(16).toString('hex'), ver = crypto.randomBytes(48).toString('base64url');
+      dbxStates.set(st, { exp: Date.now() + 10 * 60000, ver, key });
+      return redirect(res, C.dbxWeb + '/oauth2/authorize?' + new URLSearchParams({ client_id: key, response_type: 'code', token_access_type: 'offline', redirect_uri: C.publicUrl + '/auth/dropbox/callback', state: st,
+        code_challenge: crypto.createHash('sha256').update(ver).digest('base64url'), code_challenge_method: 'S256' }));
+    }
+    if (req.method === 'GET' && u.pathname === '/auth/dropbox/callback') {
+      const st = dbxStates.get(q.get('state')); dbxStates.delete(q.get('state'));
+      if (!st || st.exp < Date.now()) return redirect(res, C.appUrl + '#/settings?dbx=session');
+      if (q.get('error') || !q.get('code')) return redirect(res, C.appUrl + '#/settings?dbx=refus');
+      const r = await fetch(C.dbxApi + '/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ code: q.get('code'), grant_type: 'authorization_code', client_id: st.key, code_verifier: st.ver, redirect_uri: C.publicUrl + '/auth/dropbox/callback' }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.refresh_token) { log('Dropbox échange', j.error || r.status); return redirect(res, C.appUrl + '#/settings?dbx=erreur'); }
+      S.dropbox = { appKey: st.key, refresh: enc(j.refresh_token), name: '', email: '' };
+      dbxTok = { t: j.access_token, exp: Date.now() + (j.expires_in || 14400) * 1000 };
+      try { const a = await dbx('users/get_current_account'); S.dropbox.name = (a.name && a.name.display_name) || ''; S.dropbox.email = a.email || ''; } catch (e) {}
+      save(); log('Dropbox relié');
+      return redirect(res, C.appUrl + '#/settings?dbx=ok');
     }
     const h = routes[req.method + ' ' + u.pathname];
     if (!h) return send(res, 404, { error: 'introuvable' });
