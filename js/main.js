@@ -124,16 +124,39 @@ if (window.visualViewport) {
   const typing = () => { const a = document.activeElement; if (!field(a)) return false; if (!a.isConnected || !a.getClientRects().length) { try { a.blur(); } catch (e) {} return false; } return kbOpen(); };
   const dbg = o => { try { const l = LS.get('pinLog', []); l.push(Object.assign({ at: Date.now(), h: location.hash.slice(0, 30) }, o)); LS.set('pinLog', l.slice(-15)); } catch (e) {} };
   const bars = () => ['.reply-bar', '#tabbar', '#selbar'].map(s => document.querySelector(s)).filter(el => el && el.getClientRects().length && getComputedStyle(el).position === 'fixed');
+  /* Vraie cause (déc. 2026) : au retour d'arrière-plan, iOS garde parfois la hauteur d'écran « clavier ouvert »
+     (≈ 510 au lieu de 852) alors que le clavier est fermé. La barre, l'écran visible ET innerHeight disent tous 510 :
+     se comparer à eux ne détectait rien. Référence indépendante : la plus grande hauteur vue sans clavier dans cette
+     orientation (gardée sur l'iPhone, plafonnée à la taille de l'écran). */
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const okey = () => innerWidth > innerHeight ? 'l' : 'p';
+  const scrMax = () => Math.max(screen.width, screen.height);
+  const scrFor = () => okey() === 'l' ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+  const fullH = () => {
+    const m = LS.get('fullH', {}), k = okey(), cur = Math.round(Math.max(innerHeight, vv ? vv.height : 0));
+    const anyField = field(document.activeElement);
+    if (!anyField && cur > (m[k] || 0) && cur <= scrMax() + 2) { m[k] = cur; LS.set('fullH', m); }
+    let h = m[k] || cur;
+    // appli installée, écran plein (barre d'état transparente) : la hauteur normale est celle de l'écran
+    if (standalone && !anyField) h = Math.max(h, scrFor());
+    return h;
+  };
+  const stale = () => { if (field(document.activeElement)) return false; const h = fullH(); return innerHeight < h - 120 && (!vv || vv.height < h - 120); };
+  let nudged = 0;
+  // remet iOS d'aplomb : petit changement de la balise viewport (oblige à recalculer la hauteur d'écran)
+  const nudge = () => { if (Date.now() - nudged < 4000) return; nudged = Date.now(); const m = document.querySelector('meta[name=viewport]'); if (!m) return; const c = m.content; m.content = c + ', maximum-scale=1'; setTimeout(() => { m.content = c; window.scrollTo(window.scrollX, window.scrollY); setTimeout(pin, 80); }, 60); };
   const pin = () => {
     if (!vv || vv.scale > 1.02 || typing()) return;
     // page tirée vers le bas (actualiser) : iOS décale l'écran visible le temps de l'élastique ; mesurer à ce moment-là
     // faisait remonter la barre au milieu. On la laisse à sa place normale et on revérifie une fois relâché.
     if (window.__pulling || scrollY < 0 || vv.offsetTop < 0) { bars().forEach(el => { el.style.transform = ''; }); return; }
-    const bottom = vv.offsetTop + vv.height;
+    const st = stale();
+    let bottom = vv.offsetTop + vv.height;
+    if (st) { bottom = fullH(); nudge(); }
     bars().forEach(el => {
       el.style.transform = '';
       const d = Math.round(bottom - el.getBoundingClientRect().bottom);
-      if ((d > 2 && d < 800) || (d < -2 && d > -800)) { el.style.transform = `translateY(${d}px)`; dbg({ d, ih: innerHeight, vh: Math.round(vv.height), ot: Math.round(vv.offsetTop), sy: Math.round(scrollY), el: el.id || el.className }); try { LS.set('pinDbg', { at: Date.now(), d, ih: innerHeight, vh: Math.round(vv.height), ot: Math.round(vv.offsetTop), el: el.id || el.className }); } catch (e) {} }
+      if ((d > 2 && d < 800) || (d < -2 && d > -800)) { el.style.transform = `translateY(${d}px)`; dbg({ d, st: st ? 1 : 0, full: fullH(), scr: screen.height, ih: innerHeight, vh: Math.round(vv.height), ot: Math.round(vv.offsetTop), sy: Math.round(scrollY), el: el.id || el.className }); try { LS.set('pinDbg', { at: Date.now(), d, ih: innerHeight, vh: Math.round(vv.height), ot: Math.round(vv.offsetTop), el: el.id || el.className }); } catch (e) {} }
     });
   };
   const repaint = () => { bars().forEach(el => { el.style.willChange = 'transform'; void el.offsetHeight; requestAnimationFrame(() => { el.style.willChange = ''; }); }); pin(); };
@@ -144,13 +167,17 @@ if (window.visualViewport) {
   // Après le clavier : si iOS a zoomé sur le champ, on revient à l'échelle normale (sinon les barres restent masquées)
   const unzoom = () => { if (!vv || vv.scale <= 1.02) return; const m = document.querySelector('meta[name=viewport]'); if (!m) return; const c = m.content; m.content = c + ', maximum-scale=1'; setTimeout(() => { m.content = c; document.body.classList.toggle('zoomed', vv.scale > 1.02); repaint(); }, 60); };
   document.addEventListener('focusout', () => { setTimeout(() => { if (typing()) return; unzoom(); window.scrollTo(window.scrollX, window.scrollY); repaint(); }, 250); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(repaint, 300); });
-  window.addEventListener('pageshow', () => setTimeout(repaint, 300));
+  // en partant en arrière-plan : on ferme le clavier, iOS n'a plus de hauteur « clavier » à garder (le brouillon reste enregistré)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { const a = document.activeElement; if (field(a)) try { a.blur(); } catch (e) {} } });
+  // au retour : plusieurs vérifications, iOS remet sa hauteur d'écran en place en plusieurs temps
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') [50, 300, 800, 1600].forEach(ms => setTimeout(repaint, ms)); });
+  window.addEventListener('pageshow', () => [50, 300, 800].forEach(ms => setTimeout(repaint, ms)));
   window.addEventListener('hashchange', () => { const a = document.activeElement; if (field(a) && !kbOpen()) try { a.blur(); } catch (e) {} setTimeout(repaint, 350); setTimeout(repaint, 1200); });
   // chaque fin de toucher : la barre est revérifiée tout de suite (au lieu d'attendre)
   document.addEventListener('touchend', () => soon(150), { passive: true });
   // filet de sécurité : vérification légère toutes les 1,5 s quand l'appli est affichée
   setInterval(() => { if (document.visibilityState === 'visible') pin(); }, 1000);
+  window.__pin = pin;  // pour les tests
 })();
 // Ligne du haut d'un mail figée : un trait apparaît sous elle quand on a défilé
 window.addEventListener('scroll', () => { const t = document.querySelector('.th-top'); if (t) t.classList.toggle('stuck', window.scrollY > 8); }, { passive: true });
