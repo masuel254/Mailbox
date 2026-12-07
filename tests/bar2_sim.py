@@ -24,7 +24,7 @@ async def main():
         ob = await pg.evaluate("getComputedStyle(document.documentElement).overscrollBehaviorY")
         check(ob == 'none', 'pas d’élastique de page')
         await pg.evaluate("window.__pulling=false")
-        log = await pg.evaluate("LS.get('pinLog', [])")
+        log = await pg.evaluate("LS.get('pinLog2', [])")
         check(len(log) >= 1, 'diagnostic enregistré')
         await pg.goto('http://localhost:8765/#/settings'); await pg.wait_for_timeout(800)
         check('Diagnostic de la barre du bas' in await pg.text_content('#view'), 'diagnostic visible dans Réglages')
