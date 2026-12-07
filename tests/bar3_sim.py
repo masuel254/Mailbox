@@ -42,6 +42,12 @@ async def main():
         # iOS se remet d'aplomb : plus de décalage
         await pg.evaluate(UNSTALE); await pg.evaluate('window.__pin()')
         check(await pg.evaluate(BOT) == 844, 'iOS revenu à la normale : barre en bas, décalage retiré')
+        # diagnostic réel du 7 déc. : fenêtre juste (844) mais écran visible resté « clavier » (497), aucun champ actif
+        await pg.evaluate("() => { Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => 497 }); }")
+        await pg.evaluate('window.__pin()'); await pg.wait_for_timeout(1300)
+        check(await pg.evaluate(BOT) == 844, 'écran visible faussé par iOS : la barre reste en bas (' + str(await pg.evaluate(BOT)) + ')')
+        check(await pg.evaluate("document.querySelector('#tabbar').style.transform") in ('', None), 'écran visible faussé : aucun décalage appliqué')
+        await pg.evaluate("() => { delete window.visualViewport.height; }")
         # clavier vraiment ouvert dans Écrire : on ne touche à rien
         await pg.goto(APP + '#/compose'); await pg.wait_for_timeout(1200)
         await pg.focus('#c-body')

@@ -122,7 +122,7 @@ if (window.visualViewport) {
   const field = a => a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
   const kbOpen = () => vv && vv.height < window.innerHeight - 120;
   const typing = () => { const a = document.activeElement; if (!field(a)) return false; if (!a.isConnected || !a.getClientRects().length) { try { a.blur(); } catch (e) {} return false; } return kbOpen(); };
-  const dbg = o => { try { const l = LS.get('pinLog', []); l.push(Object.assign({ at: Date.now(), h: location.hash.slice(0, 30) }, o)); LS.set('pinLog', l.slice(-15)); } catch (e) {} };
+  const dbg = o => { try { const l = LS.get('pinLog2', []); l.push(Object.assign({ at: Date.now(), h: location.hash.slice(0, 30) }, o)); LS.set('pinLog2', l.slice(-15)); } catch (e) {} };
   const bars = () => ['.reply-bar', '#tabbar', '#selbar'].map(s => document.querySelector(s)).filter(el => el && el.getClientRects().length && getComputedStyle(el).position === 'fixed');
   /* Vraie cause (déc. 2026) : au retour d'arrière-plan, iOS garde parfois la hauteur d'écran « clavier ouvert »
      (≈ 510 au lieu de 852) alors que le clavier est fermé. La barre, l'écran visible ET innerHeight disent tous 510 :
@@ -150,8 +150,11 @@ if (window.visualViewport) {
     // page tirée vers le bas (actualiser) : iOS décale l'écran visible le temps de l'élastique ; mesurer à ce moment-là
     // faisait remonter la barre au milieu. On la laisse à sa place normale et on revérifie une fois relâché.
     if (window.__pulling || scrollY < 0 || vv.offsetTop < 0) { bars().forEach(el => { el.style.transform = ''; }); return; }
+    /* Clavier fermé : on ne se fie JAMAIS à l'écran visible d'iOS (visualViewport). Au retour d'arrière-plan il garde
+       souvent la hauteur « clavier ouvert » (diagnostic du 7 déc. : vh=609 pour ih=956) et la barre était remontée de
+       347 points par ce code même. Référence : la hauteur de la fenêtre, ou la hauteur normale retenue si iOS l'a faussée. */
     const st = stale();
-    let bottom = vv.offsetTop + vv.height;
+    let bottom = innerHeight;
     if (st) { bottom = fullH(); nudge(); }
     bars().forEach(el => {
       el.style.transform = '';
