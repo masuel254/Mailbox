@@ -308,9 +308,24 @@ async function renderAgenda() {
     const spanTxt = it => { const before = it.s < m, z0 = new Date(+it.e - 1), after = z0 >= addDays(m, 7); if (before && after) return 'toute la semaine'; if (after) return 'dès ' + dshort(startOfDay(it.s)); if (before) return 'jusqu’au ' + dshort(startOfDay(z0)); return dshort(startOfDay(it.s)) + ' → ' + dshort(startOfDay(z0)); };
     const cnt = wk.map(d => (byDay.get(dayKey(d)) || []).filter(it => !multi(it)).length), total = new Set(wk.flatMap(d => byDay.get(dayKey(d)) || [])).size;
     const busy = cnt.indexOf(Math.max(...cnt)), free = wk.filter((d, i) => !cnt[i]);
-    pre = (spans.length ? `<div class="wspan">${spans.map(it => `<button class="chip-ev" style="--c:${esc(itColor(it))}" ${itAttr(it)}><b>${esc(itTitle(it))}</b> <i>${esc(spanTxt(it))}</i></button>`).join('')}</div>` : '') + `<div class="wgrid">${wk.map(d => { const k = dayKey(d), its = (byDay.get(k) || []).filter(it => !multi(it));
-      return `<div class="wcard ${k === tk ? 'today' : ''}"><button class="wcard-h" data-day="${k}">${esc(d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }).replace('.', ''))}${k === tk ? ' · auj.' : ''}</button>${its.length ? its.map(it => `<button class="chip-ev" style="--c:${esc(itColor(it))}" ${itAttr(it)}>${it.allDay ? '' : `<i>${hhmm(it.s)}</i> `}${esc(itTitle(it))}</button>`).join('') : '<span class="wfree">Libre</span>'}</div>`; }).join('')}
-      <div class="wcard wsum"><b>${total} événement${total > 1 ? 's' : ''}</b>${total ? `<span>${esc(wk[busy].toLocaleDateString('fr-FR', { weekday: 'long' }))} le plus chargé</span>` : ''}${free.length ? `<span>Libre : ${esc(free.map(d => d.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '')).join(', '))}</span>` : ''}</div></div>`;
+    // Frise (déc. 2026) : une ligne par jour, date à gauche, rendez-vous à droite ; jours libres sur une ligne fine,
+    // week-end libre regroupé. L'heure n'est plus répétée quand le titre la contient déjà (« RDV BYD 09:15 »).
+    const nFree = cnt.filter(x => !x).length, nEv = new Set(wk.flatMap(d => (byDay.get(dayKey(d)) || []).filter(it => !multi(it)))).size;
+    const clean = it => { let t = itTitle(it); if (!it.allDay) { const h = it.s.getHours(), mi = String(it.s.getMinutes()).padStart(2, '0'); t = t.replace(new RegExp('\\s*\\b0?' + h + '\\s*[:h]\\s*' + (mi === '00' ? '(00)?' : mi) + '\\b', 'i'), ' ').replace(/\s+/g, ' ').trim() || itTitle(it); } return t; };
+    const locOf = it => (it.ev && it.ev.location) || (it.x && it.x.location) || '';
+    const row = (d, label, num, its) => { const k = dayKey(d), td = k === tk;
+      return `<div class="wcard wrow ${td ? 'today' : ''} ${its.length ? '' : 'free'}"><button class="wcard-h wday" data-day="${k}" aria-label="${esc(d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}"><small>${esc(label)}</small><b>${esc(num)}</b></button><div class="wbody">${its.length ? its.map(it => `<button class="chip-ev" style="--c:${esc(itColor(it))}" ${itAttr(it)}><i>${it.allDay ? 'Journée' : hhmm(it.s)}</i><span>${esc(clean(it))}</span>${locOf(it) ? '<em aria-label="avec un lieu">📍</em>' : ''}</button>`).join('') : `<span class="wfree">${td ? 'Libre · aujourd’hui' : 'Libre'}</span>`}</div></div>`; };
+    const dn = d => d.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '').toUpperCase();
+    const rows = [];
+    wk.forEach((d, i) => {
+      const its = (byDay.get(dayKey(d)) || []).filter(it => !multi(it));
+      if (i === 5 && !cnt[5] && !cnt[6] && dayKey(d) !== tk && dayKey(wk[6]) !== tk) { rows.push(row(d, 'S · D', d.getDate() + '–' + wk[6].getDate(), []).replace('>Libre<', '>Week-end libre<').replace('class="wcard wrow', 'class="wcard wrow wwe')); return; }
+      if (i === 6 && !cnt[5] && !cnt[6] && dayKey(wk[5]) !== tk && dayKey(d) !== tk) return;
+      rows.push(row(d, dn(d), String(d.getDate()), its));
+    });
+    pre = `<p class="wsumline">${nEv ? nEv + ' rendez-vous' : 'Aucun rendez-vous'}${nFree ? ' · ' + nFree + ' jour' + (nFree > 1 ? 's' : '') + ' libre' + (nFree > 1 ? 's' : '') : ''}</p>`
+      + (spans.length ? `<div class="wspan">${spans.map(it => `<button class="chip-ev" style="--c:${esc(itColor(it))}" ${itAttr(it)}><b>${esc(itTitle(it))}</b> <i>${esc(spanTxt(it))}</i></button>`).join('')}</div>` : '')
+      + `<div class="wfrise">${rows.join('')}</div>`;
   } else if (mode === 'month') {
     const f = new Date(d0.getFullYear(), d0.getMonth(), 1), st = monday(f);
     const mFirst = (y, mo) => { const x = new Date(y, mo, 1), n = new Date(); return x.getFullYear() === n.getFullYear() && x.getMonth() === n.getMonth() ? startOfDay(n) : x; };
@@ -849,5 +864,20 @@ function evDraftResume() {
     toast('Ton événement est revenu : touche « Coller le lien » pour ajouter le lieu'); };
   if (!location.hash.startsWith('#/agenda')) { location.hash = '#/agenda'; setTimeout(go, 700); } else go();
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(evDraftResume, 600); });
-window.addEventListener('load', () => setTimeout(evDraftResume, 1500));
+/* Lieu partagé depuis Google Maps avec le raccourci iOS « Lieu → MailBox » : rempli tout seul dans le formulaire ouvert
+   (ou celui qu'on vient de rouvrir) ; sans formulaire, un nouvel événement s'ouvre avec ce lieu. */
+async function sharedLocPick() {
+  if (!relayOn()) return;
+  let r; try { r = await rapi('/share/loc'); } catch (e) { return; }
+  const x = r && r.item; if (!x) return;
+  const val = x.url || x.title;
+  const fill = () => { const f = $('#ev-loc'); if (!f) return false; f.value = val; f.dispatchEvent(new Event('input', { bubbles: true })); const t = $('#ev-title'); if (t && !t.value.trim() && x.title) t.value = x.title.split(/[,·\n]/)[0].trim().slice(0, 80);
+    toast('Lieu ajouté depuis Google Maps'); return true; };
+  if (fill()) return;
+  setTimeout(() => { if (fill()) return;
+    const go = () => { eventSheet({ title: (x.title || '').split(/[,·\n]/)[0].trim().slice(0, 80), location: val }, () => renderAgenda()); toast('Nouvel événement avec le lieu partagé'); };
+    if (!location.hash.startsWith('#/agenda')) { location.hash = '#/agenda'; setTimeout(go, 700); } else go(); }, 1200);
+}
+const onBack = () => { setTimeout(evDraftResume, 600); setTimeout(sharedLocPick, 900); };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') onBack(); });
+window.addEventListener('load', () => setTimeout(onBack, 900));

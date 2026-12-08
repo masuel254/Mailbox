@@ -991,7 +991,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.30.4';
+const RELAY_V = '4.31.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -2201,6 +2201,20 @@ const routes = {
     if (!r.ok) throw Object.assign(new Error('Dropbox : ' + ((j && j.error_summary) || r.status)), { code: r.status === 401 ? 401 : 502 });
     log('Dropbox : ' + data.length + ' o enregistrés');
     return { ok: true, path: j.path_display, name: j.name };
+  },
+  // Raccourci iOS « Lieu → MailBox » : Google Maps › Partager envoie le lien ici ; l'appli le reprend en revenant (une seule fois, 30 min)
+  'POST /share/loc': async (q, b) => {
+    const raw = String(b.url || b.text || b.input || '').slice(0, 2000);
+    const url = (raw.match(/https?:\/\/[^\s"'<>]+/) || [])[0] || '';
+    const title = raw.replace(url, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!url && !title) throw Object.assign(new Error('rien à enregistrer : partage un lieu depuis Google Maps'), { code: 400 });
+    S.shareLoc = { at: Date.now(), url, title }; save(); log('Lieu partagé reçu');
+    return { ok: true, message: 'Lieu envoyé à MailBox' };
+  },
+  'GET /share/loc': async () => {
+    const x = S.shareLoc; if (!x) return { item: null };
+    S.shareLoc = null; save();
+    return { item: Date.now() - x.at < 30 * 60000 ? x : null };
   },
   'POST /ai/write': async (q, b) => {
     const mode = ['reply', 'all', 'fwd', 'new'].includes(b.mode) ? b.mode : 'new', adj = { autre: 'Propose une autre version, différente de la précédente, même idée.', court: 'Raccourcis nettement le texte, garde l’essentiel.', formel: 'Rends le texte plus formel et soutenu.' }[b.adjust] || '';

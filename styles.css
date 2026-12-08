@@ -889,3 +889,23 @@ html,body{overscroll-behavior-y:none}
 .dbx-browse{color:var(--accent)}
 .dbx-steps{margin:6px 0 12px;padding-left:20px;display:flex;flex-direction:column;gap:8px;line-height:1.45;font-size:.9rem}
 .dbx-uri{display:flex;gap:8px;align-items:center;margin-top:6px}.dbx-uri code{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.78rem;padding:6px 8px;border-radius:8px;background:var(--bg);border:1px solid var(--line2)}
+/* 4.31 : Semaine en frise */
+.wsumline{margin:2px 4px 8px;font-size:.82rem;color:var(--muted)}
+.wfrise{display:flex;flex-direction:column;margin:0 0 10px;background:var(--surface);border-radius:16px;overflow:hidden}
+.wfrise .wrow{flex-direction:row;align-items:stretch;gap:12px;min-height:0;border-radius:0;border:0;border-bottom:1px solid var(--line);padding:8px 12px 8px 8px;background:transparent}
+.wfrise .wrow:last-child{border-bottom:0}
+.wfrise .wrow.free{padding-top:4px;padding-bottom:4px}
+.wfrise .wday{flex:none;width:46px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px 0;background:none!important;border-radius:0!important;color:var(--text)!important;align-self:center}
+.wfrise .wday small{font-size:.68rem;font-weight:700;letter-spacing:.04em;color:var(--muted)}
+.wfrise .wday b{font-size:1.15rem;font-weight:800;line-height:1.5rem;min-width:30px;text-align:center}
+.wfrise .wrow.today .wday small{color:var(--accent)}
+.wfrise .wrow.today .wday b{background:var(--accent-fill);color:var(--on-accent);border-radius:50%;width:30px;height:30px;line-height:30px}
+.wfrise .wrow.today{background:color-mix(in srgb,var(--accent-fill) 7%,transparent)}
+.wfrise .wbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;justify-content:center}
+.wfrise .wfree{font-size:.85rem;color:var(--muted)}
+.wfrise .chip-ev{display:flex;align-items:center;gap:8px;text-align:left;padding:8px 10px;font-size:.9rem}
+.wfrise .chip-ev i{font-style:normal;font-size:.78rem;color:var(--muted);flex:none;min-width:40px}
+.wfrise .chip-ev span{flex:1;min-width:0;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wfrise .chip-ev em{font-style:normal;font-size:.8rem;flex:none}
+.wfrise .wrow.drop{background:color-mix(in srgb,var(--accent-fill) 18%,transparent)}
+.wfrise .wwe .wday b{font-size:.92rem;white-space:nowrap}

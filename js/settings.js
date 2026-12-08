@@ -64,6 +64,8 @@ function renderSettings() {
     </section></details>
     <details class="set" data-set="dropbox" ${relayOn() ? '' : 'hidden'}><summary><span class="set-t">Dropbox</span><span class="set-s" id="dbx-sum">${settings.dropbox ? 'Connecté' : 'Non connecté'}</span><span class="chev" aria-hidden="true"></span></summary>
     <section class="card" id="s-dbx"><p class="fhint">Chargement…</p></section></details>
+    <details class="set" data-set="mapsc" ${relayOn() ? '' : 'hidden'}><summary><span class="set-t">Raccourci Google Maps</span><span class="set-s">Lieu → MailBox</span><span class="chev" aria-hidden="true"></span></summary>
+    <section class="card" id="s-mapsc"></section></details>
     <details class="set" data-set="badge" ${relayOn() ? 'hidden' : ''}><summary><span class="set-t">Pastille sur l'icône</span><span class="chev" aria-hidden="true"></span></summary>
     <section class="card" ${relayOn() ? 'hidden' : ''}>
       <p>Affiche le nombre de mails non lus sur l'icône de l'appli. iOS exige pour cela l'autorisation des notifications, et l'appli doit être installée sur l'écran d'accueil.</p>
@@ -136,7 +138,24 @@ function renderSettings() {
     if (relayOn() && relayGmailOn()) { try { await rapi('/prefs', { method: 'POST', body: { primaryOnly: settings.primaryOnly } }); } catch (er) { toast('Relais : ' + er.message); } }
     toast(settings.primaryOnly ? 'Réception : Principal seulement' : 'Réception complète'); setTimeout(updateBadge, 2500);
   };
-  if (relayOn()) fillDropbox();
+  if (relayOn()) { fillDropbox(); fillMapsShortcut(); }
+}
+
+// Réglages › Raccourci Google Maps : mode d'emploi pour créer le raccourci iOS qui envoie un lieu à MailBox (une seule fois)
+function fillMapsShortcut() {
+  const box = $('#s-mapsc'); if (!box) return;
+  const url = settings.relayUrl.replace(/\/$/, '') + '/share/loc', auth = 'Bearer ' + settings.relayToken;
+  box.innerHTML = `<p>Dans Google Maps, <b>Partager › Lieu → MailBox</b> : en revenant dans MailBox, le lieu est déjà dans ton événement (ou un nouvel événement s’ouvre avec ce lieu). À créer une seule fois dans l’app <b>Raccourcis</b> :</p>
+    <ol class="dbx-steps">
+      <li>Ouvre <b>Raccourcis</b>, touche <b>+</b> en haut à droite, puis touche le nom en haut et appelle-le <b>Lieu → MailBox</b>.</li>
+      <li>Touche <b>ⓘ</b> en bas et active <b>Afficher dans la feuille de partage</b>.</li>
+      <li>Ajoute l’action <b>Obtenir le contenu de l’URL</b>. À la place de « URL », colle cette adresse :<div class="dbx-uri"><code>${esc(url)}</code><button class="btn" style="height:36px;flex:none" data-cp="u">Copier</button></div></li>
+      <li>Touche la flèche <b>›</b> de l’action pour voir la suite. <b>Méthode</b> : POST.<br><b>En-têtes</b> : ajoute un en-tête, clé <b>Authorization</b>, valeur à coller :<div class="dbx-uri"><code>Bearer ••••••••</code><button class="btn" style="height:36px;flex:none" data-cp="a">Copier</button></div><span class="fhint">C’est ton code d’accès au relais : ne partage jamais ce raccourci.</span></li>
+      <li><b>Corps de la requête</b> : JSON. Ajoute un champ <b>Texte</b>, clé <b>url</b>, et pour la valeur touche le champ puis choisis la variable <b>Entrée du raccourci</b>.</li>
+      <li>Facultatif : ajoute l’action <b>Afficher la notification</b> avec « Lieu envoyé à MailBox ».</li>
+      <li>Essai : dans Google Maps, touche un lieu › <b>Partager</b> › <b>Lieu → MailBox</b> (la 1re fois, <b>Autoriser</b>). Reviens dans MailBox.</li>
+    </ol>`;
+  $$('#s-mapsc [data-cp]').forEach(b => b.onclick = () => { try { navigator.clipboard.writeText(b.dataset.cp === 'u' ? url : auth); toast(b.dataset.cp === 'u' ? 'Adresse copiée' : 'En-tête copié'); } catch (e) { toast('Copie impossible'); } });
 }
 
 // Réglages › Dropbox : état de la connexion, ou mode d'emploi pour créer l'appli Dropbox (2 minutes, une seule fois)
