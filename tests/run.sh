@@ -9,6 +9,7 @@ python3 -c "import playwright" 2>/dev/null || { echo "Tests ignorés : playwrigh
 PIDS=""
 start() { "$@" >>"$T/log" 2>&1 & PIDS="$PIDS $!"; }
 NODE_PATH="$ROOT/tests/node_modules" start node tests/fake/imap.js
+rm -f /tmp/tt_extra.json
 start node tests/fake/timetree.js
 start node tests/fake/ai.js
 start node tests/fake/dropbox.js

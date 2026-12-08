@@ -991,7 +991,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.30.3';
+const RELAY_V = '4.30.4';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -1944,8 +1944,11 @@ const routes = {
   'GET /timetree/events': async q => {
     if (!S.timetree) return { enabled: false, items: [] };
     const c = S.ttCache;
+    // copie de plus de 15 s et demande explicite (bouton Actualiser), ou copie de plus de 3 min : on relit TimeTree
+    // avant de répondre (8 s au plus), pour qu'un rendez-vous ajouté à l'instant apparaisse tout de suite
+    const age = c && c.at ? Date.now() - c.at : Infinity;
     if (!c || !c.at || !c.calIds) await ttSync();
-    else if (Date.now() - c.at > 15 * 60000 || q.get('fresh')) ttSync();
+    else if ((q.get('fresh') && age > 15000) || age > 3 * 60000) await Promise.race([ttSync(), new Promise(r => setTimeout(r, 8000))]);
     const from = +q.get('from') || Date.now(), to = +q.get('to') || from + 31 * 864e5;
     return { enabled: true, email: S.timetree.user, at: (S.ttCache || {}).at || 0, error: (S.ttCache || {}).error || null, cals: (S.ttCache || {}).cals || [], calIds: (S.ttCache || {}).calIds || [], items: ttExpand(from, to) };
   },
@@ -2438,7 +2441,7 @@ server.listen(C.port, () => {
   log('Relais MailBox prêt sur le port ' + C.port);
   setTimeout(() => poll().catch(() => {}), 3000);
   setInterval(() => poll().catch(() => {}), C.pollMs);
-  setInterval(() => { if (S.timetree) ttSync().catch(() => {}); }, 15 * 60000);
+  setInterval(() => { if (S.timetree) ttSync().catch(() => {}); }, 5 * 60000);
   setInterval(() => { try { menageNightly(); } catch (e) { log('ménage nuit', e.message); } }, 20 * 60000);
   setTimeout(() => startIdle().catch(() => {}), 5000);
   setTimeout(() => { if (!S.contacts || !S.contacts.at || Date.now() - S.contacts.at > 7 * 864e5) buildContacts(); }, 20000);

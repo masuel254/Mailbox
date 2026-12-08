@@ -249,7 +249,8 @@ async function renderAgenda() {
   $$('#ag-seg button').forEach(b => b.onclick = () => { LS.set('agMode', b.dataset.m); renderAgenda(); });
   $('#ag-bd').onclick = () => { location.hash = '#/bdays'; };
   $('#ag-new').onclick = () => eventSheet({ start: defaultStart(state.agDay) }, () => renderAgenda());
-  $('#ag-ref').onclick = () => { state.agCache = null; renderAgenda(); };
+  // Actualiser : le relais relit TimeTree tout de suite (sinon sa copie peut avoir jusqu'à 5 min de retard)
+  $('#ag-ref').onclick = () => { state.agCache = null; state.ttFresh = 1; renderAgenda(); };
   if (hq.get('new')) { history.replaceState(null, '', '#/agenda'); eventSheet({ title: hq.get('title') || '', note: hq.get('with') ? 'Avec ' + hq.get('with') : '', start: defaultStart(state.agDay) }, () => renderAgenda()); }
   const d0 = state.agDay;
   const range = mode === 'day' ? [startOfDay(d0), addDays(startOfDay(d0), 1)] : mode === 'week' ? [monday(d0), addDays(monday(d0), 7)]
@@ -257,7 +258,8 @@ async function renderAgenda() {
     : [startOfDay(new Date()), addDays(startOfDay(new Date()), 60)];
   const ck = mode + range[0].getTime();
   let evs = [], tasks = [], tt = [], gErr = null, ttInfo = null;
-  const ttJob = relayOn() ? rapi('/timetree/events?' + new URLSearchParams({ from: range[0].getTime(), to: range[1].getTime() })).then(r => { ttInfo = r; tt = r.items || []; state.ttCals = r.enabled ? (r.calIds || []) : []; }).catch(() => {}) : Promise.resolve();
+  const ttFresh = state.ttFresh; state.ttFresh = 0;
+  const ttJob = relayOn() ? rapi('/timetree/events?' + new URLSearchParams(Object.assign({ from: range[0].getTime(), to: range[1].getTime() }, ttFresh ? { fresh: 1 } : {}))).then(r => { ttInfo = r; tt = r.items || []; state.ttCals = r.enabled ? (r.calIds || []) : []; }).catch(() => {}) : Promise.resolve();
   try {
     if (state.agCache && state.agCache.k === ck && Date.now() - state.agCache.at < 60000) evs = state.agCache.evs;
     else {
