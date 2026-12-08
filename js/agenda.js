@@ -565,7 +565,7 @@ function eventSheet(ev, onDone) {
     <label class="f">Lieu ou lien Google Maps<input id="ev-loc" autocomplete="off" value="${esc(ev.location || mapLinkIn(ev.note || ev.description || ''))}" placeholder="Adresse ou lien Google Maps"></label>
     <div class="ev-locbar"><button type="button" class="linkish" id="ev-gm">🔎 Chercher dans Google Maps</button><button type="button" class="linkish" id="ev-paste">📋 Coller le lien</button><button type="button" class="linkish" id="ev-map">🗺 Voir</button></div>
     <label class="f">🔔 Rappel sur l’iPhone (notification + pastille)<select id="ev-nrem">${EV_REMS.map(([k, n]) => `<option value="${k}" ${String(k) === String(remCur) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-    <p class="fhint" id="ev-gm-tip" hidden style="margin:-4px 2px 0">Dans Google Maps : touche le lieu › Partager › Copier le lien, puis reviens ici et touche « Coller le lien ».</p>
+    <p class="fhint" id="ev-gm-tip" hidden style="margin:-4px 2px 0">Dans Google Maps : touche le lieu › Partager › <b>Copier</b> (tout en haut de la liste, MailBox n’y figure pas : iOS ne le permet pas aux applis web). Reviens avec « ◀ MailBox » en haut à gauche, puis touche « Coller le lien ».</p>
     <label class="f">Note<input id="ev-note" autocomplete="off" value="${esc(isNew || tt ? ev.note || '' : String(ev.description || '').replace(/<[^>]+>/g, ' '))}"></label>
     ${isNew && state.ttCals && state.ttCals.length ? `<label class="f">Enregistrer dans<select id="ev-dest"><option value="g">Google Agenda</option>${state.ttCals.map(c => `<option value="t:${esc(c.id)}">TimeTree · ${esc(c.name)}</option><option value="b:${esc(c.id)}">Google + TimeTree · ${esc(c.name)}</option>`).join('')}</select></label>` : ''}
     ${tt ? '' : (() => {
@@ -603,7 +603,13 @@ function eventSheet(ev, onDone) {
   drawCols();
   const destS = $('#ev-dest'), moreD = $('#ev-more'); if (destS) { const syncD = () => { if (moreD) moreD.hidden = destS.value.startsWith('t:'); drawCols(); }; destS.onchange = syncD; syncD(); }
   // Chercher le lieu dans Google Maps (adresse tapée, sinon le titre), puis revenir coller le lien
-  $('#ev-gm').onclick = () => { const q = $('#ev-loc').value.trim(); $('#ev-gm-tip').hidden = false; openMap(q && !isMapUrl(q) ? q : ($('#ev-title').value.trim() || 'Calais')); };
+  // Partir dans Google Maps fait souvent recharger l'appli par iOS : le formulaire est gardé sur l'iPhone et rouvert au retour
+  const saveDraft = away => { if (!isNew) return; const g = id => ($(id) || {}).value || ''; LS.set('evDraft', { at: Date.now(), away: away ? 1 : (LS.get('evDraft', {}) || {}).away || 0,
+    title: g('#ev-title'), d: g('#ev-d'), s: g('#ev-s'), e: g('#ev-e'), all: ($('#ev-all') || {}).checked ? 1 : 0, loc: g('#ev-loc'), note: g('#ev-note'), nrem: g('#ev-nrem'), dest: g('#ev-dest'), col: colSel || '' }); };
+  if (isNew) { $('#sheet').addEventListener('input', () => saveDraft(0)); $('#sheet').addEventListener('change', () => saveDraft(0));
+    $$('#sheet [data-close]').forEach(b => b.addEventListener('click', () => LS.del('evDraft'))); $('#ev-ok').addEventListener('click', () => { if ($('#ev-title').value.trim()) LS.del('evDraft'); }); }
+  if (ev.fromDraft) { $('#ev-gm-tip').hidden = false; const dv = $('#ev-dest'); if (dv && ev.fromDraft.dest) { dv.value = ev.fromDraft.dest; dv.dispatchEvent(new Event('change')); } if (ev.fromDraft.nrem && $('#ev-nrem')) $('#ev-nrem').value = ev.fromDraft.nrem; }
+  $('#ev-gm').onclick = () => { saveDraft(1); const q = $('#ev-loc').value.trim(); $('#ev-gm-tip').hidden = false; openMap(q && !isMapUrl(q) ? q : ($('#ev-title').value.trim() || 'Calais')); };
   $('#ev-map').onclick = () => { const l = $('#ev-loc').value.trim(); if (!l) { toast('Indique d’abord un lieu'); return; } openMap(l); };
   const syncAll = () => $$('.ev-tm').forEach(x => { x.style.display = $('#ev-all').checked ? 'none' : ''; });
   $('#ev-all').onchange = syncAll; syncAll();
@@ -830,3 +836,18 @@ function bdImportSheet() {
     <textarea id="bi-t" rows="10" placeholder="24/11 Olivier Henot"></textarea><button class="btn primary" id="bi-ok">Importer</button><button class="btn" data-close>Annuler</button>`);
   $('#bi-ok').onclick = async () => { try { const o = await rapi('/bdays/import', { method: 'POST', body: { text: $('#bi-t').value } }); toast(o.added + ' ajouté(s) sur ' + o.read + ' ligne(s) lue(s)'); LS.del('bdays'); closeSheet(); renderBdays(); } catch (e) { toast(e.message); } };
 }
+
+/* Retour de Google Maps : si le formulaire « Nouvel événement » a été perdu (iOS a rechargé l'appli),
+   on le rouvre avec ce qui était déjà rempli, pour n'avoir plus qu'à coller le lien du lieu. */
+function evDraftResume() {
+  const d = LS.get('evDraft', null); if (!d || !d.away) return;
+  if (Date.now() - d.at > 45 * 60000) { LS.del('evDraft'); return; }
+  if ($('#ev-title')) { d.away = 0; LS.set('evDraft', d); return; }  // formulaire toujours ouvert : rien à faire
+  d.away = 0; LS.set('evDraft', d);
+  const st = d.all ? new Date(d.d + 'T00:00') : new Date(d.d + 'T' + (d.s || '09:00')), en = d.all ? st : new Date(d.d + 'T' + (d.e || d.s || '10:00'));
+  const go = () => { eventSheet({ title: d.title, start: isNaN(st) ? undefined : st, end: isNaN(en) ? undefined : en, allDay: !!d.all, location: d.loc, note: d.note, colorId: d.dest && d.dest !== 'g' ? '' : d.col, fromDraft: d }, () => renderAgenda());
+    toast('Ton événement est revenu : touche « Coller le lien » pour ajouter le lieu'); };
+  if (!location.hash.startsWith('#/agenda')) { location.hash = '#/agenda'; setTimeout(go, 700); } else go();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(evDraftResume, 600); });
+window.addEventListener('load', () => setTimeout(evDraftResume, 1500));
