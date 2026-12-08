@@ -1,6 +1,18 @@
 'use strict';
 /* ---------- Accueil « Aujourd'hui » : ce qui compte ce matin, en un écran ----------
    En bref (IA) · À traiter (non lus de vraies personnes) · Agenda du jour · En attente de réponse · Revient aujourd'hui */
+// En bref : un point = un sujet. L'IA répète parfois la même ligne ; on retire les doublons et les quasi-doublons
+// (mêmes mots à plus de 70 %), en gardant le premier.
+function uniqPoints(list) {
+  const words = x => new Set(String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w.length > 2));
+  const out = [], seen = [];
+  (list || []).map(x => String(x || '').trim()).filter(Boolean).forEach(x => {
+    const w = words(x);
+    const dup = seen.some(v => { let c = 0; w.forEach(t => { if (v.has(t)) c++; }); return c / Math.max(1, Math.min(w.size, v.size)) > 0.7; });
+    if (!dup) { out.push(x); seen.push(w); }
+  });
+  return out;
+}
 async function todayMails() {
   let items = [];
   let done = false;
@@ -123,7 +135,7 @@ async function renderToday(force, quiet) {
   $('#td-snz').innerHTML = snz.length ? `<h2 class="sec">Revient aujourd’hui</h2><div class="card td-card">${snz.map(x => `<div class="td-w"><span><b>${esc(x.from || 'Mail')} · ${esc(x.subject)}</b><small>Revient à ${esc(new Date(x.until).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}</small></span></div>`).join('')}</div>` : '';
   // À traiter + En bref : l'IA trie les non lus ; sans IA, on garde les mails de personnes réelles
   let pick = mails.slice(0, 6).map(m => ({ m, tag: '' })), resume = '';
-  const waitLines = wait.map(w => w.to + ' · ' + w.subject + ' · sans réponse depuis ' + Math.floor((Date.now() - w.date) / 864e5) + ' j');
+  const waitLines = [...new Set(wait.map(w => w.to + ' · ' + w.subject + ' · sans réponse depuis ' + Math.floor((Date.now() - w.date) / 864e5) + ' j'))];
   const agLines = ag.map(x => (x.allDay ? 'journée' : hm(x.s)) + ' · ' + x.title + (x.loc && !isMapUrl(x.loc) ? ' · ' + x.loc : ''));
   if (settings.ai && relayOn() && mails.length + ag.length + wait.length) {
     const sig = 'v2|' + mails.map(m => m.id).join(',') + '|' + agLines.join(',') + '|' + waitLines.length + '|' + dayKey(now);
@@ -134,7 +146,7 @@ async function renderToday(force, quiet) {
         ai = { sig, r }; LS.set('todayAI', ai);
       } catch (e) { ai = null; }
     }
-    if (ai && ai.r) { resume = Array.isArray(ai.r.points) && ai.r.points.length ? ai.r.points.map(String).filter(Boolean).slice(0, 4) : ai.r.resume || ''; if (Array.isArray(ai.r.mails)) pick = ai.r.mails.filter(x => mails[x.i]).slice(0, 6).map(x => ({ m: mails[x.i], tag: x.tag || '' })); }
+    if (ai && ai.r) { resume = Array.isArray(ai.r.points) && ai.r.points.length ? uniqPoints(ai.r.points).slice(0, 4) : ai.r.resume || ''; if (Array.isArray(ai.r.mails)) pick = ai.r.mails.filter(x => mails[x.i]).slice(0, 6).map(x => ({ m: mails[x.i], tag: x.tag || '' })); }
   }
   if (!$('#td')) return;
   if (!resume) { const parts = []; parts.push(pick.length ? pick.length + ' mail' + (pick.length > 1 ? 's' : '') + ' à traiter' : 'Aucun mail important en attente'); const timed = ag.filter(x => !x.allDay); if (ag.length) parts.push(ag.length + ' événement' + (ag.length > 1 ? 's' : '') + ' aujourd’hui' + (timed.length ? ', le premier à ' + hm(timed[0].s) : '')); if (wait.length) parts.push(wait.length + ' mail' + (wait.length > 1 ? 's' : '') + ' sans réponse'); resume = parts.map(x => x.charAt(0).toUpperCase() + x.slice(1) + '.'); }

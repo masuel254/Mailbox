@@ -27,7 +27,7 @@ async def main():
         errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.add_init_script(mock); await pg.add_init_script(G); await pg.add_init_script(SET)
         await pg.goto(APP + '#/today'); await pg.wait_for_timeout(5000)
-        check(await pg.locator('#td-brief li').count() == 2, 'En bref : points courts')
+        check(await pg.locator('#td-brief li').count() == 2, 'En bref : points courts, sans doublon (4 reçus dont 3 identiques → 2)')
         n = await pg.locator('#td-wait .td-swipe').count()
         print('en attente :', n)
         if n:
