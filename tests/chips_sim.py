@@ -32,6 +32,10 @@ async def main():
         # rappel d'agenda en attente : il compte pour l'icône de l'appli, pas comme un mail non lu
         await pg.evaluate("paintBadge({ gmail: 0, free: 0, total: 1 })")
         check(await pg.evaluate("state.counts.own") == 0 and await pg.evaluate("document.querySelector('#badge-inbox').hidden"), 'rappel d’agenda : aucun « 1 non lu » fantôme')
+        check(await pg.evaluate("!document.querySelector('#badge-agenda').hidden && document.querySelector('#badge-agenda').textContent") == '1', 'rappel d’agenda : pastille sur l’onglet Agenda')
+        await pg.goto(APP + '#/today'); await pg.wait_for_timeout(2500); await pg.evaluate("paintBadge({ gmail: 0, free: 0, total: 1 })")
+        check(await pg.locator('.td-rem').count() == 1, 'rappel d’agenda : une ligne dans Aujourd’hui')
+        await pg.goto(APP + '#/list/INBOX'); await pg.wait_for_timeout(1500)
         await pg.evaluate("paintBadge({ gmail: 2, free: 1, total: 4 })")
         check(await pg.evaluate("state.counts.own") == 3 and (await pg.evaluate("document.querySelector('#badge-inbox').textContent")) == '3', 'mails : 2 Gmail + 1 Free = 3 non lus')
         check(not errs, 'aucune erreur JavaScript' + (' : ' + ' | '.join(errs[:3]) if errs else ''))

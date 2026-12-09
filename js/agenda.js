@@ -239,7 +239,7 @@ function evTimes(e) {
 async function renderAgenda() {
   const v = $('#view');
   // rappels à jour, et la pastille des rappels déjà tombés s'efface quand on ouvre l'agenda
-  if (relayOn()) evRemLoad().then(r => { if (r && r.pending) rapi('/evrem/seen', { method: 'POST', body: {} }).catch(() => {}); });
+  if (relayOn()) evRemLoad().then(r => { if (r && r.pending) rapi('/evrem/seen', { method: 'POST', body: {} }).then(() => { const ba = $('#badge-agenda'); if (ba) ba.hidden = true; state.evRemN = 0; if (navigator.setAppBadge && state.counts) { const n = state.counts.n || 0; n ? navigator.setAppBadge(n).catch(() => {}) : navigator.clearAppBadge().catch(() => {}); } }).catch(() => {}); });
   const hq = new URLSearchParams(location.hash.split('?')[1] || '');
   const mode = LS.get('agMode', 'week');
   state.agDay = state.agDay || startOfDay(new Date());

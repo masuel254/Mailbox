@@ -422,6 +422,10 @@ function paintCounts(n, own, cnt, appN) {
   if (cnt) $$('.acc-n').forEach(el => { const v = cnt[el.dataset.n] || 0; el.textContent = v ? v + ' non lu' + (v > 1 ? 's' : '') : 'à jour'; });
   state.counts = { n, own, cnt };
   const ic = appN == null ? n : appN;  // icône de l'appli : mails non lus + rappels d'agenda pas encore vus
+  // rappels d'agenda pas encore vus : pastille sur l'onglet Agenda et ligne dans Aujourd'hui (disparaissent en ouvrant l'Agenda)
+  const rem = Math.max(0, ic - n); state.evRemN = rem;
+  const ba = $('#badge-agenda'); if (ba) { ba.hidden = !rem; ba.textContent = rem; }
+  $$('.td-rem-slot').forEach(el => { el.innerHTML = rem ? `<a class="td-rem" href="#/agenda">🔔 <b>${rem} rappel${rem > 1 ? 's' : ''} d’agenda</b><span>Voir</span></a>` : ''; });
   if (navigator.setAppBadge) { ic ? navigator.setAppBadge(ic).catch(() => {}) : navigator.clearAppBadge().catch(() => {}); }
 }
 
