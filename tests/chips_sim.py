@@ -29,6 +29,11 @@ async def main():
         # réouverture : noms pas encore rechargés, la liste redessinée garde l'étiquette
         await pg.evaluate("labelsCache = null; labelsSnap = null; reDraw()"); await pg.wait_for_timeout(300)
         check('Travail' in await pg.inner_text('#list'), 'étiquette affichée avant le rechargement des dossiers')
+        # rappel d'agenda en attente : il compte pour l'icône de l'appli, pas comme un mail non lu
+        await pg.evaluate("paintBadge({ gmail: 0, free: 0, total: 1 })")
+        check(await pg.evaluate("state.counts.own") == 0 and await pg.evaluate("document.querySelector('#badge-inbox').hidden"), 'rappel d’agenda : aucun « 1 non lu » fantôme')
+        await pg.evaluate("paintBadge({ gmail: 2, free: 1, total: 4 })")
+        check(await pg.evaluate("state.counts.own") == 3 and (await pg.evaluate("document.querySelector('#badge-inbox').textContent")) == '3', 'mails : 2 Gmail + 1 Free = 3 non lus')
         check(not errs, 'aucune erreur JavaScript' + (' : ' + ' | '.join(errs[:3]) if errs else ''))
         await b.close()
     print('\n' + ('TOUT EST BON' if not fails else str(len(fails)) + ' échec(s)'))

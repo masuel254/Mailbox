@@ -399,28 +399,30 @@ function refreshVisibleList() {
 }
 async function updateBadge(fresh) {
   try {
-    let n, own, cnt = null;
+    let n, own, cnt = null, appN = null;
     if (relayOn() && (relayGmailOn() || freeOn())) {
       const r = await rapi('/badge' + (fresh === true ? '?fresh=1' : ''));
-      n = r.total || 0; cnt = { all: n, gmail: r.gmail || 0, free: r.free || 0 };
+      // les rappels d'agenda comptent dans la pastille de l'icône, jamais dans les non lus (sinon « 1 non lu » introuvable)
+      n = (r.gmail || 0) + (r.free || 0); cnt = { all: n, gmail: r.gmail || 0, free: r.free || 0 }; appN = r.total || n;
       const a = curAcc(); own = a === 'free' ? r.free : a === 'gmail' ? r.gmail : n;
     } else if (settings.primaryOnly) { const t = (await api('threads?' + new URLSearchParams({ q: 'in:inbox category:primary is:unread', maxResults: 100 }))) || {}; n = (t.threads || []).length; own = n; }
     else { const l = await api('labels/INBOX'); n = l.threadsUnread || 0; own = n; }
     if (lastOwn !== null && own !== lastOwn && !useIndex(curAcc())) refreshVisibleList();
     lastOwn = own;
-    paintCounts(n, own, cnt);
+    paintCounts(n, own, cnt, appN);
   } catch (e) {}
 }
 // Pastille, compteur « Non lus » et compteurs par compte : toujours écrits ensemble, depuis les mêmes chiffres
-function paintBadge(r) { const n = r.total || 0, a = curAcc(); paintCounts(n, a === 'free' ? r.free || 0 : a === 'gmail' ? r.gmail || 0 : n, { all: n, gmail: r.gmail || 0, free: r.free || 0 }); }
-function paintCounts(n, own, cnt) {
+function paintBadge(r) { const n = (r.gmail || 0) + (r.free || 0), a = curAcc(); paintCounts(n, a === 'free' ? r.free || 0 : a === 'gmail' ? r.gmail || 0 : n, { all: n, gmail: r.gmail || 0, free: r.free || 0 }, r.total || n); }
+function paintCounts(n, own, cnt, appN) {
   const b = $('#badge-inbox'); if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }
   const f = $('#fcount'); if (f) f.textContent = own ? '· ' + own : '';
   const sn = $('#seg-n'); if (sn) sn.textContent = own ? ' · ' + own : '';
   $$('.own-n').forEach(el => { el.textContent = own ? ' · ' + own : ''; });
   if (cnt) $$('.acc-n').forEach(el => { const v = cnt[el.dataset.n] || 0; el.textContent = v ? v + ' non lu' + (v > 1 ? 's' : '') : 'à jour'; });
   state.counts = { n, own, cnt };
-  if (navigator.setAppBadge) { n ? navigator.setAppBadge(n).catch(() => {}) : navigator.clearAppBadge().catch(() => {}); }
+  const ic = appN == null ? n : appN;  // icône de l'appli : mails non lus + rappels d'agenda pas encore vus
+  if (navigator.setAppBadge) { ic ? navigator.setAppBadge(ic).catch(() => {}) : navigator.clearAppBadge().catch(() => {}); }
 }
 
 
