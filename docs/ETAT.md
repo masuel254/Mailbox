@@ -1,0 +1,54 @@
+# MailBox : état du projet (au 9 décembre 2026, version 4.31.2)
+
+## Ce que fait l'appli aujourd'hui
+
+**Mails (Gmail + Free réunis)**
+- Reçus : onglets Aujourd'hui / Tous les mails / Envoyés ; filtres Tous, Gmail, Free, Non lus, Suivis (drapeau).
+- Aujourd'hui : « En bref » IA en 1 à 4 points courts (tutoiement, noms plutôt qu'adresses, sans doublons), À traiter, agenda du jour, En attente de réponse (glisser pour retirer, « Tout retirer » avec Annuler), rappel d'agenda en attente (ligne « 🔔 … · Voir »). L'écran s'affiche instantanément depuis une copie gardée sur l'iPhone.
+- Liste : non lus en gras avec rond jaune (sans cadre), dossier du mail affiché en étiquette, appui long = menu, glissements, sélection multiple, tirer pour actualiser.
+- Un mail : barre Archiver, Supprimer, Plus tard (J'attends sur un mail envoyé), Classer, ⋯ Plus (Non lu, Suivre, À faire, Agenda, Toujours garder, Tous ses mails, Bloquer en rouge). Résumer et Réponse IA. Mail dans la corbeille : « Remettre dans la réception ».
+- Répondre, À tous, Transférer ; sur un mail envoyé resté sans réponse : **Relancer** (mêmes destinataires, même objet, même adresse d'envoi, texte vide).
+- Écrire : barre du haut figée, options d'envoi (accusés, envoyer plus tard, relance si pas de réponse), Cc/Cci, un mail ne part qu'une fois, destinataires proposés d'après les envois, ✨ rédaction IA (consigne, ton, longueur, mettre au propre, autre version, plus court, plus formel, annuler).
+- Classer : arborescence (cocher un sous-dossier coche les parents), Réception Gmail / Réception Free, suggestion IA.
+- Dossiers : tuiles Tâches, En attente, Suivis, Programmés ; dossiers Gmail et Free ; Entretien (Brouillons, Ménage IA, Bloqués, Indésirables, Corbeille).
+- Ménage IA (pubs, promos, codes, colis…), Toujours garder, bloquer, recherche.
+- Pièces jointes : **Enregistrer dans Dropbox** (nom daté, dossier proposé d'après le classement, récents, parcourir). Connexion Dropbox faite et validée par Samuel le 4 déc.
+
+**Agenda**
+- Google Agenda + TimeTree, vues Jour, **Semaine en frise** (une ligne par jour, jours libres discrets, week-end libre regroupé, bandeau pour les événements sur plusieurs jours), Mois, Liste. Couleurs, rappels sur l'iPhone, anniversaires.
+- Actualiser relit TimeTree tout de suite ; copie relue au bout de 3 min ; relecture de fond toutes les 5 min.
+- Nouvel événement : lieu Google Maps (chercher, coller le lien). Le formulaire est gardé et rouvert au retour de Google Maps.
+- Raccourci iOS « Lieu → MailBox » (nom actuel chez Samuel : « Mailbox ») : Maps › Partager › raccourci → le relais reçoit le lien (`POST /share/loc`) → l'appli remplit le lieu en revenant. Mode d'emploi dans Réglages › Raccourci Google Maps.
+
+**Compteurs**
+- Non lus / Tous / pastille de l'onglet Reçus = mails Gmail + Free uniquement.
+- Pastille de l'icône = mails + rappels d'agenda pas encore vus ; pastille sur l'onglet Agenda pour les rappels ; tout s'efface en ouvrant l'Agenda.
+
+**Barre du bas iOS** : recalée par `pin()` (js/main.js). Cause trouvée le 7 déc. grâce au diagnostic : au retour d'arrière-plan, iOS garde l'écran visible à la hauteur « clavier » (vh=609 pour ih=956) ; on ne se fie plus à `visualViewport` quand le clavier est fermé. Diagnostic : Réglages › Application › Diagnostic de la barre du bas (journal `pinLog2`).
+
+## À suivre (pas encore confirmé sur le vrai iPhone)
+
+1. **Raccourci Google Maps** : créé par Samuel le 9 déc. (URL, POST, en-tête Authorization, corps JSON `url` = Entrée du raccourci, reçu depuis Feuille partagée). Premier essai réel pas encore confirmé. Vérifier aussi que le relais a bien été mis à jour (commande Termius).
+2. **Dropbox** : connexion OK ; premier enregistrement réel d'une pièce jointe pas encore confirmé.
+3. **Barre du bas** (4.30.2) : à confirmer après quelques jours d'usage ; s'il y a un souci, demander la capture du diagnostic.
+4. **TimeTree** : deux rendez-vous ajoutés dans TimeTree pour mars 2027 n’apparaissaient pas ; corrigé en 4.30.4 (délai de copie). À confirmer ; sinon, demander une capture du rendez-vous dans TimeTree (type d'événement).
+5. Qualité réelle de l'IA (En bref, rédaction) : testée seulement avec une fausse IA.
+
+## Idées évoquées, non faites
+
+- Dropbox automatique selon le dossier de classement (maquette B, refusée pour l'instant).
+- Vue Semaine « bandeau des jours + journée » (maquette B, non retenue).
+
+## Dernières versions
+
+- 4.31.2 : rappel d'agenda visible (pastille Agenda, ligne dans Aujourd'hui).
+- 4.31.1 : un rappel d'agenda ne compte plus comme « 1 non lu ».
+- 4.31.0 : Semaine en frise ; raccourci iOS « Lieu → MailBox ».
+- 4.30.5 : formulaire d'événement gardé pendant le passage dans Google Maps.
+- 4.30.4 : TimeTree relu tout de suite avec Actualiser.
+- 4.30.3 : En bref sans doublons.
+- 4.30.2 : barre du bas, vraie cause corrigée.
+- 4.30.0 : pièces jointes vers Dropbox.
+- 4.29.x : refonte après audit (13 points), Relancer, Aujourd'hui lisible.
+
+L'historique complet est dans `git log`.
