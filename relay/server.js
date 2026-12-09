@@ -302,11 +302,11 @@ async function freeFlagged() {
 async function freeSearch(q, limit, deep) {
   const crit = {}; const words = []; const alts = []; let anyOf = false;
   for (const tok of (q.match(/\S+:"[^"]*"|\S+:\S+|"[^"]*"|\S+/g) || [])) {
-    const m = tok.match(/^(from|de|to|subject|objet|newer_than|after|before|older_than|larger|size):(.+)$/i);
+    const m = tok.match(/^(from|de|to|cc|subject|objet|newer_than|after|before|older_than|larger|size):(.+)$/i);
     const v = (m ? m[2] : tok).replace(/^"|"$/g, '').replace(/^\(|\)$/g, '');
     if (!m) { if (tok === 'OR') anyOf = true; else if (!/^(is|in|has|label|category|-)/i.test(tok)) words.push(v.toLowerCase()); continue; }
     const k = m[1].toLowerCase();
-    if (k === 'from' || k === 'de' || k === 'to' || k === 'subject' || k === 'objet') { const kk = k === 'de' ? 'from' : k === 'objet' ? 'subject' : k; alts.push({ [kk]: v }); crit[kk] = v; }
+    if (k === 'from' || k === 'de' || k === 'to' || k === 'cc' || k === 'subject' || k === 'objet') { const kk = k === 'de' ? 'from' : k === 'objet' ? 'subject' : k; alts.push({ [kk]: v }); crit[kk] = v; }
     else if (k === 'larger' || k === 'size') { const n = v.match(/^(\d+(?:\.\d+)?)([kKmM]?)$/); if (n) crit.larger = Math.round(+n[1] * ({ k: 1024, m: 1048576 })[n[2].toLowerCase()] || +n[1]); }
     else if (k === 'newer_than') { const n = v.match(/^(\d+)([dmy])$/); if (n) crit.since = new Date(Date.now() - (+n[1]) * ({ d: 1, m: 30, y: 365 })[n[2]] * 86400000); }
     else if (k === 'older_than') { const n = v.match(/^(\d+)([dmy])$/); if (n) crit.before = new Date(Date.now() - (+n[1]) * ({ d: 1, m: 30, y: 365 })[n[2]] * 86400000); }
@@ -318,7 +318,7 @@ async function freeSearch(q, limit, deep) {
     : words.length ? [Object.assign({}, crit, { text: words[0] })] : [crit];
   if (anyOf) words.length = 0;
   // une requête sans aucun mot, expéditeur ni objet (ex. seulement une période) ramènerait tous les mails : on l'ignore
-  const useful = qq => ['text', 'from', 'to', 'subject', 'larger'].some(k => qq[k]);
+  const useful = qq => ['text', 'from', 'to', 'cc', 'subject', 'larger'].some(k => qq[k]);
   if (!queries.length || !queries.every(useful)) { const u = queries.filter(useful); if (!u.length) return { items: [] }; queries.length = 0; queries.push(...u); }
   return withImap(async client => {
     const f = await folders(client);
@@ -330,7 +330,7 @@ async function freeSearch(q, limit, deep) {
     // deep : seconde passe dans la corbeille et le spam seulement (mails supprimés ou jugés indésirables)
     const order = deep
       ? [...new Set([f.trash, ...list.filter(m => /^deleted messages$/i.test(m.path)).map(m => m.path), f.junk, ...junkPaths(list)].filter(p => p && list.some(m => m.path === p)))]
-      : ['INBOX', f.sent, f.archive, blk].filter(Boolean).concat(extra.filter(p => nfc(p) !== nfc(BLOCK_LABEL))).slice(0, 40);
+      : ['INBOX', f.sent, f.archive, blk].filter(Boolean).concat(extra.filter(p => nfc(p) !== nfc(BLOCK_LABEL))).slice(0, limit > 50 ? 400 : 40);  // recherche « tous les échanges » : tous les dossiers
     for (const folder of order) {
       let lock; try { lock = await client.getMailboxLock(folder); } catch (e) { continue; }
       try {
@@ -991,7 +991,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.31.0';
+const RELAY_V = '4.31.3';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -2013,7 +2013,7 @@ const routes = {
     return f;
   }),
   'GET /free/list': async q => freeList(q.get('folder') || 'INBOX', q.get('unread') === '1', +q.get('before') || 0, Math.min(+q.get('limit') || 25, 50)),
-  'GET /free/search': async q => freeSearch((q.get('q') || '').slice(0, 200), Math.min(+q.get('limit') || 30, 50), q.get('deep') === '1'),
+  'GET /free/search': async q => freeSearch((q.get('q') || '').slice(0, 300), Math.min(+q.get('limit') || 30, 300), q.get('deep') === '1'),
   'GET /free/message': async q => freeMessage(q.get('folder') || 'INBOX', +q.get('uid')),
   'GET /free/attachment': async q => freeAttachment(q.get('folder') || 'INBOX', +q.get('uid'), +q.get('idx')),
   'POST /free/flags': async (q, b) => freeFlags(b.folder || 'INBOX', b.uids || [], b.seen, b.flagged),

@@ -4,7 +4,7 @@ async function renderList(key, q) {
   const v = $('#view');
   const isSearch = key === 'SEARCH';
   const sys = SYSTEM[key];
-  const contactQ = isSearch && (String(q || '').match(/^from:(\S+) OR to:\1$/) || [])[1];
+  const contactQ = isSearch && (String(q || '').match(/^from:(\S+) OR to:\1( OR cc:\1)?$/) || [])[1];
   let title = contactQ ? 'Échanges' : isSearch ? 'Recherche' : sys ? sys.name : 'Libellé';
   if (String(key).startsWith('F:')) title = key === 'F:MENAGE' ? 'Ménage IA' : decodeURIComponent(key.slice(2)).split(/[\/.]/).pop();
   else if (!sys && !isSearch) { try { await getLabels(); const l = labelById(key); if (l) title = l.name; } catch (e) { if (e.message === 'auth') return; } }
@@ -147,7 +147,8 @@ async function loadList(key, q, cacheKey, plain, reset) {
       })());
     } else if (acc === 'free') next = null;
     if (acc !== 'gmail' && key === 'SEARCH' && !more) {
-      jobs.push(rapi('/free/search?' + new URLSearchParams({ q, limit: '30' })).then(r => { fItems = (r.items || []).map(freeItem); freeMore = false; }).catch(e => { toast('Free : ' + e.message); }));
+      // « Tous les échanges avec » : tous les dossiers Free, jusqu'à 300 mails (une recherche ordinaire reste à 30)
+      jobs.push(rapi('/free/search?' + new URLSearchParams({ q, limit: contactQ ? '300' : '30' })).then(r => { fItems = (r.items || []).map(freeItem); freeMore = false; }).catch(e => { toast('Free : ' + e.message); }));
     } else if (acc !== 'gmail' && freeFolderOf(key) && (!more || prev.freeMore)) {
       jobs.push((async () => {
         try {

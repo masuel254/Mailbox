@@ -3,7 +3,7 @@
 /* Lien « Tous les échanges avec … » : l'interlocuteur du mail (pas moi) */
 function contactLink(name, email) {
   if (!email) return '';
-  const q = 'from:' + email + ' OR to:' + email;
+  const q = 'from:' + email + ' OR to:' + email + ' OR cc:' + email;  // en copie aussi
   return `<a class="contact-bar" href="#/search/${encodeURIComponent(q)}"><span>Tous les échanges avec <b>${esc(name || email)}</b></span><span class="chev-r" aria-hidden="true"></span></a>`;
 }
 function aiBar() {

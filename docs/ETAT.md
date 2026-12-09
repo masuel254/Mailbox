@@ -1,4 +1,4 @@
-# MailBox : état du projet (au 9 décembre 2026, version 4.31.2)
+# MailBox : état du projet (au 9 décembre 2026, version 4.31.3)
 
 ## Ce que fait l'appli aujourd'hui
 
@@ -41,6 +41,7 @@
 
 ## Dernières versions
 
+- 4.31.3 : « Tous les échanges avec » cherche dans tous les dossiers Free (jusqu'à 300 mails) et inclut les mails où la personne est en copie (Gmail et Free).
 - 4.31.2 : rappel d'agenda visible (pastille Agenda, ligne dans Aujourd'hui).
 - 4.31.1 : un rappel d'agenda ne compte plus comme « 1 non lu ».
 - 4.31.0 : Semaine en frise ; raccourci iOS « Lieu → MailBox ».
