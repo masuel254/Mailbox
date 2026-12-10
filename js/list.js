@@ -148,7 +148,8 @@ async function loadList(key, q, cacheKey, plain, reset) {
     } else if (acc === 'free') next = null;
     if (acc !== 'gmail' && key === 'SEARCH' && !more) {
       // « Tous les échanges avec » : tous les dossiers Free, jusqu'à 300 mails (une recherche ordinaire reste à 30)
-      jobs.push(rapi('/free/search?' + new URLSearchParams({ q, limit: contactQ ? '300' : '30' })).then(r => { fItems = (r.items || []).map(freeItem); freeMore = false; }).catch(e => { toast('Free : ' + e.message); }));
+      const isContact = /^from:(\S+) OR to:\1( OR cc:\1)?$/.test(String(q || ''));
+      jobs.push(rapi('/free/search?' + new URLSearchParams({ q, limit: isContact ? '300' : '30' })).then(r => { fItems = (r.items || []).map(freeItem); freeMore = false; }).catch(e => { toast('Free : ' + e.message); }));
     } else if (acc !== 'gmail' && freeFolderOf(key) && (!more || prev.freeMore)) {
       jobs.push((async () => {
         try {

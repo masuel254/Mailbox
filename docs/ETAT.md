@@ -1,4 +1,4 @@
-# MailBox : état du projet (au 9 décembre 2026, version 4.31.3)
+# MailBox : état du projet (au 9 décembre 2026, version 4.31.4)
 
 ## Ce que fait l'appli aujourd'hui
 
@@ -40,6 +40,8 @@
 - Vue Semaine « bandeau des jours + journée » (maquette B, non retenue).
 
 ## Dernières versions
+
+- 4.31.4 : écran « Échanges » de nouveau fonctionnel (erreur « contactQ » introduite en 4.31.3).
 
 - 4.31.3 : « Tous les échanges avec » cherche dans tous les dossiers Free (jusqu'à 300 mails) et inclut les mails où la personne est en copie (Gmail et Free).
 - 4.31.2 : rappel d'agenda visible (pastille Agenda, ligne dans Aujourd'hui).
