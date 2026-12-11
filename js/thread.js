@@ -352,7 +352,9 @@ function renderBody(m, container, pre) {
   const draw = () => {
     const plainMode = acc.html == null || textOnly;
     const html = !plainMode ? cleanHtml(readable ? markHidden(acc.html) : acc.html, readable, showImages) : textToHtml(acc.text && acc.text.trim() ? acc.text : htmlText(acc.html || ''));
-    shadow.innerHTML = `<style>${bodyCss(readable && !plainMode, plainMode)}</style><div class="mail">${html}</div>`;
+    const orig = !readable && !plainMode;
+    shadow.innerHTML = `<style>${bodyCss(readable && !plainMode, plainMode, orig && isDarkUi())}</style><div class="mail"><div class="fit">${html}</div></div>`;
+    if (orig) fitWidth(shadow);
     shadow.querySelectorAll('img[src^="cid:"]').forEach(img => {
       const cid = decodeURIComponent(img.getAttribute('src').slice(4)).replace(/[<>\s]/g, '').toLowerCase();
       const a = acc.att.find(x => x.cid && x.cid.toLowerCase() === cid);
@@ -420,7 +422,21 @@ function renderBody(m, container, pre) {
   }
 }
 
-function bodyCss(readable, isText) {
+// L'appli est-elle en sombre ? (Réglages › Affichage, ou iPhone en mode sombre)
+function isDarkUi() { return settings.theme === 'dark' || (settings.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches); }
+// Mise en page d'origine : le mail (souvent 600 px de large) est réduit pour tenir dans l'écran, comme Gmail
+function fitWidth(shadow) {
+  const box = shadow.querySelector('.mail'), fit = shadow.querySelector('.fit');
+  if (!box || !fit) return;
+  const go = () => {
+    fit.style.zoom = '';
+    const cs = getComputedStyle(box), w = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2, sw = fit.scrollWidth;
+    if (w > 0 && sw > w + 4) fit.style.zoom = String(Math.max(0.45, w / sw));
+  };
+  requestAnimationFrame(go);
+  shadow.querySelectorAll('img').forEach(i => { if (!i.complete) i.addEventListener('load', go, { once: true }); });
+}
+function bodyCss(readable, isText, darkOrig) {
   const base = `:host{display:block;contain:paint;overflow:hidden}
     .mail{word-wrap:break-word;overflow-wrap:anywhere}
     img{max-width:100%!important;height:auto!important}
@@ -440,9 +456,12 @@ function bodyCss(readable, isText) {
     pre,.txt{white-space:pre-wrap;font-family:inherit!important;margin:0}
     hr{border:0;border-top:1px solid var(--line2)}`;
   return base + `
-    .mail{background:#fff;color:#222;border-radius:10px;padding:12px;font:16px/1.5 -apple-system,system-ui,sans-serif;overflow-x:auto}
-    .mail *{max-width:100%!important;box-sizing:border-box}
-    summary{color:#555;border-color:#bbb}`;
+    .mail{background:#fff;color:#222;border-radius:10px;padding:10px 6px;font:16px/1.5 -apple-system,system-ui,sans-serif;overflow:hidden}
+    .fit{display:block}
+    summary{color:#555;border-color:#bbb}` + (darkOrig ? `
+    .mail{background:#e9eaee;filter:invert(1) hue-rotate(180deg)}
+    .mail img,.mail video,.mail [style*="background-image"],.mail [background]{filter:invert(1) hue-rotate(180deg)}
+    .img-alt{filter:none}` : '');
 }
 
 function cleanHtml(html, readable, showImages) {

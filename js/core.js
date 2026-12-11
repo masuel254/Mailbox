@@ -2,7 +2,7 @@
    Le code est découpé par domaine ; les fichiers sont chargés dans l'ordre de index.html et partagent la même portée. */
 'use strict';
 
-const APP_VERSION = '4.31.8';
+const APP_VERSION = '4.32.0';
 const APP_DATE = '11/12/2026';
 
 const SCOPE = 'https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.settings.basic';
@@ -53,7 +53,8 @@ async function fastFetch(key, fetcher, changed) {
 const MIN_RELAY = '4.28.0';
 const verLt = (a, b) => { const x = String(a || '0').split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const settings = Object.assign({ clientId: '', fontSize: 18, theme: 'auto', images: true, readable: true, email: '', relayUrl: 'https://vps-444b360b.vps.ovh.net/mailbox', relayToken: '', relayGmail: false, freeEmail: '', acc: 'all', vapid: '', primaryOnly: false }, LS.get('settings', {}));
+const settings = Object.assign({ clientId: '', fontSize: 18, theme: 'auto', images: true, readable: false, email: '', relayUrl: 'https://vps-444b360b.vps.ovh.net/mailbox', relayToken: '', relayGmail: false, freeEmail: '', acc: 'all', vapid: '', primaryOnly: false }, LS.get('settings', {}));
+if (!settings.layoutA) { settings.readable = false; settings.layoutA = 1; try { LS.set('settings', settings); } catch (e) {} }
 function saveSettings() { LS.set('settings', settings); applySettings(); }
 function applySettings() {
   const r = document.documentElement;
