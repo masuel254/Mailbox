@@ -5,8 +5,10 @@ function walkParts(p, acc) {
   const mt = (p.mimeType || '').toLowerCase();
   const ct = partHdr(p, 'Content-Type');
   const cs = (ct.match(/charset="?([^";]+)/i) || [])[1];
-  if (p.filename && p.body && (p.body.attachmentId || p.body.data)) {
-    acc.att.push({ name: p.filename, mime: mt, id: p.body.attachmentId, data: p.body.data, size: p.body.size || 0, cid: (partHdr(p, 'Content-ID') || '').replace(/[<>]/g, '') });
+  // image collée dans le mail sans nom de fichier (logos des grandes marques) : gardée grâce à son Content-ID
+  const cid = (partHdr(p, 'Content-ID') || partHdr(p, 'X-Attachment-Id') || '').replace(/[<>\s]/g, '');
+  if ((p.filename || (cid && /^image\//.test(mt))) && p.body && (p.body.attachmentId || p.body.data)) {
+    acc.att.push({ name: p.filename || ('image.' + (mt.split('/')[1] || 'png')), mime: mt, id: p.body.attachmentId, data: p.body.data, size: p.body.size || 0, cid, inline: !p.filename });
   } else if (mt === 'text/html' && p.body && p.body.data && acc.html == null) acc.html = decodeText(p.body.data, cs);
   else if (mt === 'text/plain' && p.body && p.body.data && acc.text == null) acc.text = decodeText(p.body.data, cs);
   (p.parts || []).forEach(c => walkParts(c, acc));
@@ -352,8 +354,8 @@ function renderBody(m, container, pre) {
     const html = !plainMode ? cleanHtml(readable ? markHidden(acc.html) : acc.html, readable, showImages) : textToHtml(acc.text && acc.text.trim() ? acc.text : htmlText(acc.html || ''));
     shadow.innerHTML = `<style>${bodyCss(readable && !plainMode, plainMode)}</style><div class="mail">${html}</div>`;
     shadow.querySelectorAll('img[src^="cid:"]').forEach(img => {
-      const cid = img.getAttribute('src').slice(4);
-      const a = acc.att.find(x => x.cid === cid);
+      const cid = decodeURIComponent(img.getAttribute('src').slice(4)).replace(/[<>\s]/g, '').toLowerCase();
+      const a = acc.att.find(x => x.cid && x.cid.toLowerCase() === cid);
       if (a) fetcher(a).then(b64 => { img.src = 'data:' + a.mime + ';base64,' + b64; }).catch(() => {});
     });
     // image qui ne se charge pas : on affiche son texte (ex. « Alamo ») plutôt qu'un trou
@@ -379,7 +381,7 @@ function renderBody(m, container, pre) {
   container.appendChild(tools);
   // tout ce qui n'est pas réellement affiché dans le texte est montré : une photo marquée « intégrée » mais absente du texte
   // (fréquent avec l'iPhone ou Free) restait invisible partout
-  const shown = a => a.cid && acc.html && !textOnly && acc.html.includes('cid:' + a.cid);
+  const shown = a => a.cid && acc.html && !textOnly && acc.html.toLowerCase().includes('cid:' + a.cid.toLowerCase());
   const files = acc.att.filter(a => !shown(a));
   // photos jointes : affichées en grand sous le message, comme dans l'app Mail (jusqu'à 8 Mo chacune)
   const pics = files.filter(a => /^image\/(jpe?g|png|gif|webp|heic|heif)/i.test(a.mime || '') || /\.(jpe?g|png|gif|webp|heic)$/i.test(a.name || ''));

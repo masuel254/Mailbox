@@ -30,6 +30,11 @@ async def ui():
         check("logo.png" in h, 'logo rendu visible par le style du mail : gardé')
         check('watermark' not in h and 'cache' not in h, 'textes cachés du mail : retirés')
         check('Bonjour' in h, 'texte normal gardé')
+        n = await pg.evaluate("""(() => { const acc = {att: []}; walkParts({mimeType:'multipart/related', headers:[], parts:[
+          {mimeType:'text/html', headers:[], body:{data:'PGltZyBzcmM9ImNpZDpsb2dvMSI-'}},
+          {mimeType:'image/png', filename:'', headers:[{name:'Content-ID', value:'<logo1>'}], body:{attachmentId:'A1', size:900}}]}, acc);
+          return acc.att.length + ':' + (acc.att[0]||{}).cid; })()""")
+        check(n == '1:logo1', 'image Gmail collée sans nom de fichier : retrouvée (' + n + ')')
         await pg.screenshot(path='/tmp/pics.png', full_page=True)
         await b.close()
 asyncio.run(ui())
