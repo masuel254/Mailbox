@@ -356,6 +356,11 @@ function renderBody(m, container, pre) {
       const a = acc.att.find(x => x.cid === cid);
       if (a) fetcher(a).then(b64 => { img.src = 'data:' + a.mime + ';base64,' + b64; }).catch(() => {});
     });
+    // image qui ne se charge pas : on affiche son texte (ex. « Alamo ») plutôt qu'un trou
+    shadow.querySelectorAll('img').forEach(img => img.addEventListener('error', () => {
+      const t = (img.getAttribute('alt') || '').trim();
+      if (t && t !== '[image]') { const s = document.createElement('span'); s.className = 'img-alt'; s.textContent = t; img.replaceWith(s); } else img.remove();
+    }, { once: true }));
     tools.innerHTML = (acc.html != null && !textOnly ? `<button data-t="mode">${readable ? 'Mise en forme d’origine' : 'Mode lisible'}</button>` : '') +
       (acc.html != null ? `<button data-t="text">${textOnly ? 'Version mise en page' : 'Texte seul'}</button>` : '') +
       (!showImages && shadow.querySelector('img[data-src]') ? '<button data-t="img">Afficher les images</button>' : '');
@@ -372,7 +377,24 @@ function renderBody(m, container, pre) {
   draw();
   container.appendChild(body);
   container.appendChild(tools);
-  const files = acc.att.filter(a => !a.inline && !(a.cid && acc.html && acc.html.includes('cid:' + a.cid)));
+  // tout ce qui n'est pas réellement affiché dans le texte est montré : une photo marquée « intégrée » mais absente du texte
+  // (fréquent avec l'iPhone ou Free) restait invisible partout
+  const shown = a => a.cid && acc.html && !textOnly && acc.html.includes('cid:' + a.cid);
+  const files = acc.att.filter(a => !shown(a));
+  // photos jointes : affichées en grand sous le message, comme dans l'app Mail (jusqu'à 8 Mo chacune)
+  const pics = files.filter(a => /^image\/(jpe?g|png|gif|webp|heic|heif)/i.test(a.mime || '') || /\.(jpe?g|png|gif|webp|heic)$/i.test(a.name || ''));
+  if (pics.length) {
+    const gal = document.createElement('div'); gal.className = 'msg-pics';
+    pics.forEach(a => {
+      const fig = document.createElement('button'); fig.type = 'button'; fig.className = 'msg-pic'; fig.setAttribute('aria-label', 'Ouvrir ' + (a.name || 'la photo'));
+      fig.innerHTML = '<span class="loading">Chargement de la photo…</span>';
+      if ((a.size || 0) <= 8e6) fetcher(a).then(d => { fig.innerHTML = ''; const im = document.createElement('img'); im.alt = a.name || 'photo'; im.src = 'data:' + (a.mime || 'image/jpeg') + ';base64,' + d; fig.appendChild(im); }).catch(() => { fig.innerHTML = '<span class="loading">Photo indisponible : touche « Ouvrir »</span>'; });
+      else fig.innerHTML = '<span class="loading">Photo trop lourde pour l’aperçu : touche « Ouvrir »</span>';
+      fig.onclick = () => openAttachment(fetcher, a, fig);
+      gal.appendChild(fig);
+    });
+    container.appendChild(gal);
+  }
   if (files.length) {
     const box = document.createElement('div');
     box.className = 'atts';
@@ -402,7 +424,8 @@ function bodyCss(readable, isText) {
     img{max-width:100%!important;height:auto!important}
     details{margin:12px 0}
     summary{display:inline-block;cursor:pointer;padding:8px 14px;border-radius:18px;border:1px dashed var(--line2);color:var(--muted);font-size:.72rem;list-style:none}
-    summary::-webkit-details-marker{display:none}`;
+    summary::-webkit-details-marker{display:none}
+    .img-alt{display:inline-block;padding:4px 10px;border:1px solid #8884;border-radius:8px;font-weight:700}`;
   if (readable || isText) return base + `
     .mail{color:var(--text);font-size:1rem;line-height:1.65;font-family:-apple-system,system-ui,sans-serif}
     .mail *{background:transparent!important;color:inherit!important;font-family:inherit!important;font-size:inherit!important;line-height:inherit!important;max-width:100%!important}
@@ -434,6 +457,8 @@ function cleanHtml(html, readable, showImages) {
     if ((w && w <= 2) || (h && h <= 2) || /display\s*:\s*none/i.test(img.getAttribute('style') || '')) { img.remove(); return; }
     const src = img.getAttribute('src') || '';
     if (!/^(https?:|cid:|data:image\/)/i.test(src)) { img.remove(); return; }
+    // l'iPhone bloque les images en http sur une page https : on passe en https
+    if (/^http:/i.test(src)) img.setAttribute('src', 'https:' + src.slice(5));
     if (!showImages && /^https?:/i.test(src)) { img.setAttribute('data-src', src); img.removeAttribute('src'); img.setAttribute('alt', img.getAttribute('alt') || '[image]'); }
   });
   collapseQuotes(doc);

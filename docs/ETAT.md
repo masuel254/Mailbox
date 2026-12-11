@@ -41,6 +41,8 @@
 
 ## Dernières versions
 
+
+- **4.31.5** : photos jointes toujours visibles (en grand sous le message, même quand elles sont marquées « intégrées » sans être dans le texte) ; images en http passées en https ; une image qui ne se charge pas affiche son texte au lieu d'un trou. Test `pics_sim.py`.
 - 4.31.4 : écran « Échanges » de nouveau fonctionnel (erreur « contactQ » introduite en 4.31.3).
 
 - 4.31.3 : « Tous les échanges avec » cherche dans tous les dossiers Free (jusqu'à 300 mails) et inclut les mails où la personne est en copie (Gmail et Free).

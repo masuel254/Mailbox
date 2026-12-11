@@ -1,0 +1,29 @@
+"""Photos d'un mail : une photo marquée « intégrée » mais absente du texte (cas iPhone / Free) doit être visible, en pièce jointe et en grand sous le message. TEST=pics_sim.py sh tests/run.sh"""
+import json, sys, urllib.request, asyncio
+from playwright.async_api import async_playwright
+hdr = open('tests/today_sim.py').read().split('fails = []')[0]
+ns = {'__file__': 'tests/today_sim.py'}; exec(hdr.split('"""', 2)[2], ns)
+fails = []
+def check(c, w):
+    print(('ok   ' if c else 'ÉCHEC ') + w)
+    if not c: fails.append(w)
+r = urllib.request.Request('http://localhost:8899/free/list?folder=Maison', headers={'Authorization': 'Bearer s'})
+items = json.loads(urllib.request.urlopen(r, timeout=30).read())['items']
+uid = [x for x in items if x['subject'] == 'Photos chantier'][0]['uid']
+async def ui():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(); pg = await b.new_page(viewport={'width': 390, 'height': 844})
+        errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        for s_ in (ns['mock'], ns['G'], ns['SET']): await pg.add_init_script(s_)
+        await pg.goto(ns['APP'] + '#/free/Maison/' + str(uid)); await pg.wait_for_timeout(4000)
+        check(await pg.locator('.attc').count() == 1, 'photo listée en pièce jointe')
+        check(await pg.locator('.msg-pic img').count() == 1, 'photo affichée en grand sous le message')
+        w = await pg.evaluate("(document.querySelector('.msg-pic img')||{}).naturalWidth || 0")
+        check(w == 40, 'image réellement chargée (' + str(w) + ' px)')
+        check(not errs, 'aucune erreur JavaScript ' + (errs[0] if errs else ''))
+        h = await pg.evaluate("cleanHtml('<p>x</p><img src=\"http://ex.com/logo.png\" alt=\"Alamo\">', true, true)")
+        check('https://ex.com/logo.png' in h, 'image en http passée en https')
+        await pg.screenshot(path='/tmp/pics.png', full_page=True)
+        await b.close()
+asyncio.run(ui())
+print('\nTOUT EST BON' if not fails else '\nÉCHEC'); sys.exit(1 if fails else 0)
