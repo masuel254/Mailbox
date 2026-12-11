@@ -42,6 +42,7 @@
 ## Dernières versions
 
 
+- **4.32.1** : conversation, le message le plus récent en haut (ouvert), les plus anciens en dessous. Test `thread2_sim.py` adapté.
 - **4.32.0** : choix A de Samuel. Les mails s'ouvrent dans leur mise en page d'origine (`settings.readable` à false, migration unique `layoutA`), passée en sombre comme Gmail (filtre invert + hue-rotate, images ré-inversées) et réduite à la largeur de l'écran (`fitWidth`, zoom mini 0,45). Mode lisible toujours dispo en bas du mail et dans Réglages. Test `layout_sim.py`. À confirmer sur le mail Alamo : ses images n'apparaissaient pas encore en 4.31.7.
 - **4.31.8** : Répondre / Relancer : l'ancien mail n'est plus dans la zone de texte. Il est replié sous « Message d'origine » (`quote`, `#c-quote`, `#c-qbox`), nettoyé (`cleanQuoted` : restes [cid:…], descriptions d'images Outlook, lignes vides) et ajouté au texte à l'envoi. Transfert nettoyé aussi.
 - **4.31.7** : images Gmail collées dans le mail sans nom de fichier (Content-ID seul) enfin prises en compte (`walkParts`), recherche des cid insensible à la casse. Reste à confirmer sur le mail Alamo ; si ça ne suffit pas, piste suivante : faire passer les images par le relais, comme Gmail.

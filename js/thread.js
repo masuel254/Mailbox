@@ -95,7 +95,8 @@ async function renderThread(id) {
     </div>`;
   $('#back').onclick = e => { e.preventDefault(); goBack(); };
   const box = $('#msgs');
-  msgs.forEach((m, i) => box.appendChild(messageEl(m, i === msgs.length - 1 || (m.labelIds || []).includes('UNREAD'))));
+  // le plus récent en haut (ouvert), les plus anciens en dessous
+  msgs.slice().reverse().forEach((m, i) => box.appendChild(messageEl(m, i === 0 || (m.labelIds || []).includes('UNREAD'))));
   const last = msgs[msgs.length - 1];
   // dernier message envoyé par moi : « Relancer » reprend le même destinataire, le même objet et la même adresse d'envoi
   $('#r-reply').onclick = () => openCompose(mineLast ? 'relance' : 'reply', last);
