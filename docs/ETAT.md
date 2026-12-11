@@ -42,6 +42,8 @@
 ## Dernières versions
 
 
+- **4.31.8** : Répondre / Relancer : l'ancien mail n'est plus dans la zone de texte. Il est replié sous « Message d'origine » (`quote`, `#c-quote`, `#c-qbox`), nettoyé (`cleanQuoted` : restes [cid:…], descriptions d'images Outlook, lignes vides) et ajouté au texte à l'envoi. Transfert nettoyé aussi.
+- **À suivre** : Samuel trouve la mise en page des mails très éloignée de Gmail ; option A proposée (mise en page d'origine passée en sombre par défaut, Mode lisible en option), en attente de son choix.
 - **4.31.7** : images Gmail collées dans le mail sans nom de fichier (Content-ID seul) enfin prises en compte (`walkParts`), recherche des cid insensible à la casse. Reste à confirmer sur le mail Alamo ; si ça ne suffit pas, piste suivante : faire passer les images par le relais, comme Gmail.
 - **4.31.6** : les styles placés en tête des mails étaient perdus (même en mise en forme d'origine). Le Mode lisible respecte maintenant ce que le mail cache ou montre (`markHidden` : rendu hors écran, éléments masqués retirés) : logos des newsletters visibles, textes techniques cachés (ex. « watermark ») retirés. Test `pics_sim.py`.
 - **4.31.5** : photos jointes toujours visibles (en grand sous le message, même quand elles sont marquées « intégrées » sans être dans le texte) ; images en http passées en https ; une image qui ne se charge pas affiche son texte au lieu d'un trou. Test `pics_sim.py`.

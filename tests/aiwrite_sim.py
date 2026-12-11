@@ -22,7 +22,7 @@ async def main():
         await pg.click('[data-chip="Accepter"]'); await pg.fill('#ai-int', 'pas avant 10 h')
         await pg.click('#ai-go'); await pg.wait_for_timeout(2000)
         v = await pg.input_value('#c-body')
-        check(v.startswith('Bonjour,\nMerci') and 'a écrit :' in v, 'réponse écrite au-dessus de la citation, citation gardée')
+        check(v.startswith('Bonjour,\nMerci') and 'a écrit :' not in v and await pg.locator('#c-quote').count() == 1, 'réponse écrite, citation gardée à part (repliée)')
         t = aiw(); check('Accepter. pas avant 10 h' in t and 'Mail d’origine' in t and 'réponse au mail' in t, 'consigne et mail d’origine envoyés')
         check(await pg.evaluate("$('#c-aibox').classList.contains('done') && !$('#ai-int').offsetParent"), 'après rédaction, le panneau se réduit aux réglages fins')
         await pg.screenshot(path='/tmp/aiw1.png', full_page=True)
@@ -31,7 +31,7 @@ async def main():
         await pg.click('[data-adj="undo"]'); await pg.wait_for_timeout(500)
         v2 = await pg.input_value('#c-body')
         check(not await pg.evaluate("$('#c-aibox').classList.contains('done')"), 'consigne de nouveau visible après Annuler')
-        check('Merci pour votre message' not in v2 and 'Oui pour jeudi' not in v2 and 'a écrit :' in v2, 'Annuler remet le texte d’avant')
+        check('Merci pour votre message' not in v2 and 'Oui pour jeudi' not in v2, 'Annuler remet le texte d’avant')
         # Nouveau mail : brouillon mis au propre, objet proposé, signature gardée
         await pg.goto('http://localhost:8765/#/compose?mode=new&t=1'); await pg.wait_for_timeout(1200)
         check(await pg.locator('#c-ai').count() == 1, 'bouton ✨ dans Nouveau message')

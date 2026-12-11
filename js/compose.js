@@ -27,13 +27,15 @@ function renderCompose(params) {
   const m = src.m;
   const fm = src.fm;
   let to = src.to || '', cc = '', subject = src.subject || '', body = '', threadId = null, inReplyTo = '', references = '', fwdAtts = [], fetchAtt = a => attData(m.id, a);
+  // Réponse : l'ancien mail n'est plus dans la zone de texte, il est replié dessous et ajouté à l'envoi
+  let quote = '';
   if (fm && mode !== 'new') {
     const subj = fm.subject;
     const date = fmtDate(fm.date, true);
     const original = fm.text || htmlText(fm.html || '');
     if (mode === 'fwd') {
       subject = /^(tr|fwd?)\s*:/i.test(subj) ? subj : 'Tr: ' + subj;
-      body = `\n\n---------- Message transféré ----------\nDe : ${fm.fromRaw}\nDate : ${date}\nObjet : ${subj}\nÀ : ${fm.to}\n\n${original}`;
+      body = `\n\n---------- Message transféré ----------\nDe : ${fm.fromRaw}\nDate : ${date}\nObjet : ${subj}\nÀ : ${fm.to}\n\n${cleanQuoted(original)}`;
       fwdAtts = fm.attachments || [];
       fetchAtt = a => a.data ? Promise.resolve(a.data) : rapi('/free/attachment?' + new URLSearchParams({ folder: fm.folder, uid: fm.uid, idx: a.idx })).then(r => r.data);
     } else {
@@ -47,7 +49,7 @@ function renderCompose(params) {
       }
       inReplyTo = fm.messageId;
       references = ((fm.references || '') + ' ' + fm.messageId).trim();
-      body = (mode === 'relance' ? `\n\nMon message du ${date} :\n` : `\n\nLe ${date}, ${fm.from.name || fm.from.email} a écrit :\n`) + original.split('\n').map(l => '> ' + l).join('\n');
+      quote = (mode === 'relance' ? `\n\nMon message du ${date} :\n` : `\n\nLe ${date}, ${fm.from.name || fm.from.email} a écrit :\n`) + cleanQuoted(original).split('\n').map(l => '> ' + l).join('\n');
     }
   }
   if (m && mode !== 'new') {
@@ -58,7 +60,7 @@ function renderCompose(params) {
     const original = plainOf(m);
     if (mode === 'fwd') {
       subject = /^(tr|fwd?)\s*:/i.test(subj) ? subj : 'Tr: ' + subj;
-      body = `\n\n---------- Message transféré ----------\nDe : ${from}\nDate : ${date}\nObjet : ${subj}\nÀ : ${hdr(m, 'To')}\n\n${original}`;
+      body = `\n\n---------- Message transféré ----------\nDe : ${from}\nDate : ${date}\nObjet : ${subj}\nÀ : ${hdr(m, 'To')}\n\n${cleanQuoted(original)}`;
       const acc = { html: null, text: null, att: [] }; walkParts(m.payload, acc); fwdAtts = acc.att;
     } else {
       subject = /^re\s*:/i.test(subj) ? subj : 'Re: ' + subj;
@@ -71,7 +73,7 @@ function renderCompose(params) {
       threadId = m.threadId;
       inReplyTo = hdr(m, 'Message-ID') || hdr(m, 'Message-Id');
       references = ((hdr(m, 'References') || '') + ' ' + inReplyTo).trim();
-      body = (mode === 'relance' ? `\n\nMon message du ${date} :\n` : `\n\nLe ${date}, ${parseAddr(from).name} a écrit :\n`) + original.split('\n').map(l => '> ' + l).join('\n');
+      quote = (mode === 'relance' ? `\n\nMon message du ${date} :\n` : `\n\nLe ${date}, ${parseAddr(from).name} a écrit :\n`) + cleanQuoted(original).split('\n').map(l => '> ' + l).join('\n');
     }
   }
   if (src.prefill) body = src.prefill + body;
@@ -113,11 +115,13 @@ function renderCompose(params) {
       <div class="att-list" id="c-atts" hidden></div>
       <label for="c-body" class="sr">Message</label>
       <textarea id="c-body"></textarea>
+      ${quote ? `<button type="button" class="c-quote" id="c-quote" aria-expanded="false">Message d’origine<span>›</span></button><div class="c-qbox" id="c-qbox" hidden>${esc(quote.replace(/^\n+/, '').replace(/^> ?/gm, ''))}</div>` : ''}
     </form>
     <p class="fhint" id="c-draft-h" style="margin:6px 4px 0"></p>`;
   const ta = $('#c-body');
   const added = [];
   ta.value = body;
+  if ($('#c-quote')) $('#c-quote').onclick = () => { const b = $('#c-qbox'), o = b.hidden; b.hidden = !o; $('#c-quote').setAttribute('aria-expanded', String(o)); };
   // Brouillon enregistré sur l'iPhone à chaque frappe : rien n'est perdu si l'appli se ferme
   const dKey = 'draft:' + mode + ':' + (threadId || (fm ? fm.folder + '/' + fm.uid : '') || (m ? m.id : '') || 'new');
   const snap = () => ({ to: $('#c-to').value, cc: $('#c-cc').value, bcc: $('#c-bcc').value, subject: $('#c-subj').value, body: ta.value, from: $('#c-from') ? $('#c-from').value : 'gmail', at: Date.now() });
@@ -128,7 +132,7 @@ function renderCompose(params) {
   const dropDraft = () => { clearTimeout(dT); LS.del(dKey); };
   const old = LS.get(dKey, null);
   if (old && Date.now() - old.at < 14 * 864e5 && (old.body !== body || old.to !== to)) {
-    $('#c-to').value = old.to || ''; $('#c-cc').value = old.cc || ''; $('#c-bcc').value = old.bcc || ''; $('#c-subj').value = old.subject || ''; ta.value = old.body || '';
+    $('#c-to').value = old.to || ''; $('#c-cc').value = old.cc || ''; $('#c-bcc').value = old.bcc || ''; $('#c-subj').value = old.subject || ''; ta.value = old.body || ''; if (quote) { const qi = ta.value.search(/\n*(Le [^\n]* a écrit|Mon message du [^\n]*) :\n>/); if (qi >= 0) ta.value = ta.value.slice(0, qi); }
 
     if (old.from && $('#c-from')) $('#c-from').value = old.from;
     toast('Brouillon du ' + new Date(old.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' restauré', { label: 'Repartir de zéro', run: () => { dropDraft(); renderCompose(params); } });
@@ -259,7 +263,7 @@ function renderCompose(params) {
   };
   $('#send').onclick = async () => {
     const addrs = s => splitAddrs($(s).value).join(', ');
-    const o = { to: addrs('#c-to'), cc: addrs('#c-cc'), bcc: addrs('#c-bcc'), subject: $('#c-subj').value, body: ta.value, inReplyTo, references, msgId, readReceipt: $('#c-read').checked, dsn: $('#c-dsn').checked, firstAt: Date.now() };
+    const o = { to: addrs('#c-to'), cc: addrs('#c-cc'), bcc: addrs('#c-bcc'), subject: $('#c-subj').value, body: ta.value.replace(/\s+$/, '') + quote, inReplyTo, references, msgId, readReceipt: $('#c-read').checked, dsn: $('#c-dsn').checked, firstAt: Date.now() };
     if (!o.to && !o.cc && !o.bcc) { toast('Ajoute un destinataire'); $('#c-to').focus(); return; }
     const bad = splitAddrs([o.to, o.cc, o.bcc].join(',')).map(a => parseAddr(a).email).filter(e => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
     if (bad.length) { toast('Adresse invalide : ' + bad[0]); return; }
@@ -457,4 +461,17 @@ function buildMime(o) {
     msg = h.join('\r\n') + '\r\n' + textPart;
   }
   return msg;
+}
+
+// Texte de l'ancien mail nettoyé avant citation : restes d'images (cid, descriptions automatiques d'Outlook), lignes vides en série
+function cleanQuoted(t) {
+  return String(t || '')
+    .replace(/\[cid:[^\]]*\]/gi, '')
+    .replace(/\[(Une image contenant|An image containing|Image)[^\]]*\]/gi, '')
+    .replace(/<cid:[^>]*>/gi, '')
+    .replace(/^[ \t]*[*•·][ \t]*$/gm, '')
+    .replace(/^[\s\u2500-\u259f\u2261\u2630]+$/gm, '')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
