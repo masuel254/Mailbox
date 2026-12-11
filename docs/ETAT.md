@@ -42,6 +42,7 @@
 ## Dernières versions
 
 
+- **4.31.6** : les styles placés en tête des mails étaient perdus (même en mise en forme d'origine). Le Mode lisible respecte maintenant ce que le mail cache ou montre (`markHidden` : rendu hors écran, éléments masqués retirés) : logos des newsletters visibles, textes techniques cachés (ex. « watermark ») retirés. Test `pics_sim.py`.
 - **4.31.5** : photos jointes toujours visibles (en grand sous le message, même quand elles sont marquées « intégrées » sans être dans le texte) ; images en http passées en https ; une image qui ne se charge pas affiche son texte au lieu d'un trou. Test `pics_sim.py`.
 - 4.31.4 : écran « Échanges » de nouveau fonctionnel (erreur « contactQ » introduite en 4.31.3).
 

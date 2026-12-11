@@ -349,7 +349,7 @@ function renderBody(m, container, pre) {
   tools.className = 'msg-tools';
   const draw = () => {
     const plainMode = acc.html == null || textOnly;
-    const html = !plainMode ? cleanHtml(acc.html, readable, showImages) : textToHtml(acc.text && acc.text.trim() ? acc.text : htmlText(acc.html || ''));
+    const html = !plainMode ? cleanHtml(readable ? markHidden(acc.html) : acc.html, readable, showImages) : textToHtml(acc.text && acc.text.trim() ? acc.text : htmlText(acc.html || ''));
     shadow.innerHTML = `<style>${bodyCss(readable && !plainMode, plainMode)}</style><div class="mail">${html}</div>`;
     shadow.querySelectorAll('img[src^="cid:"]').forEach(img => {
       const cid = img.getAttribute('src').slice(4);
@@ -454,7 +454,8 @@ function cleanHtml(html, readable, showImages) {
   });
   doc.querySelectorAll('img').forEach(img => {
     const w = parseInt(img.getAttribute('width'), 10), h = parseInt(img.getAttribute('height'), 10);
-    if ((w && w <= 2) || (h && h <= 2) || /display\s*:\s*none/i.test(img.getAttribute('style') || '')) { img.remove(); return; }
+    // pixels espions ; une image cachée mais avec une classe peut être le logo rendu visible par le style du mail
+    if ((w && w <= 2) || (h && h <= 2) || (/display\s*:\s*none/i.test(img.getAttribute('style') || '') && !img.getAttribute('class'))) { img.remove(); return; }
     const src = img.getAttribute('src') || '';
     if (!/^(https?:|cid:|data:image\/)/i.test(src)) { img.remove(); return; }
     // l'iPhone bloque les images en http sur une page https : on passe en https
@@ -463,18 +464,40 @@ function cleanHtml(html, readable, showImages) {
   });
   collapseQuotes(doc);
   if (readable) {
+    doc.querySelectorAll('[data-hide]').forEach(e => e.remove());
     doc.querySelectorAll('style').forEach(e => e.remove());
     doc.querySelectorAll('*').forEach(e => ['style', 'class', 'bgcolor', 'color', 'face', 'size', 'width', 'height', 'background', 'align', 'valign', 'border', 'cellpadding', 'cellspacing'].forEach(a => e.removeAttribute(a)));
     doc.querySelectorAll('font,center,span:empty').forEach(e => { if (e.tagName !== 'SPAN') e.replaceWith(...e.childNodes); });
   } else {
     doc.querySelectorAll('style').forEach(s => { s.textContent = s.textContent.replace(/position\s*:\s*fixed/gi, 'position:static').replace(/@import[^;]+;/gi, ''); });
   }
+  // les styles placés en tête du mail (règles qui montrent ou cachent un logo, par exemple) sont gardés
+  if (!readable && doc.head && doc.body) Array.from(doc.head.querySelectorAll('style')).reverse().forEach(st => doc.body.insertBefore(st, doc.body.firstChild));
   doc.querySelectorAll('a[href]').forEach(a => { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener noreferrer'); });
   return doc.body ? doc.body.innerHTML : '';
 }
+// Mode lisible : on affiche d'abord le mail avec son vrai style, hors de l'écran,
+// pour savoir ce qu'il cache (texte technique, logo pour ordinateur) et ce qu'il montre (logo pour téléphone).
+function markHidden(html) {
+  let h;
+  try {
+    h = document.createElement('div');
+    h.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + Math.min(innerWidth || 390, 600) + 'px;pointer-events:none';
+    document.body.appendChild(h);
+    const sh = h.attachShadow({ mode: 'open' });
+    sh.innerHTML = '<div class="mail">' + cleanHtml(html, false, false) + '</div>';
+    sh.querySelectorAll('.mail *').forEach(e => {
+      if (e.closest('details') || /^(STYLE|BR)$/.test(e.tagName)) return;
+      const cs = getComputedStyle(e);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || (cs.maxHeight === '0px' && cs.overflow === 'hidden')) e.setAttribute('data-hide', '1');
+    });
+    sh.querySelectorAll('img[data-src]').forEach(i => { i.setAttribute('src', i.getAttribute('data-src')); i.removeAttribute('data-src'); });
+    return sh.querySelector('.mail').innerHTML;
+  } catch (e) { return html; } finally { if (h) h.remove(); }
+}
 function collapseQuotes(doc) {
   const q = doc.querySelector('.gmail_quote, blockquote[type="cite"], #divRplyFwdMsg, #appendonsend, .moz-cite-prefix, div[style*="border-top:solid #E1E1E1"], div[style*="border-top: solid #E1E1E1"]');
-  if (!q || !q.parentNode) return;
+  if (!q || !q.parentNode || q.closest('details')) return;
   const d = doc.createElement('details');
   const s = doc.createElement('summary');
   s.textContent = 'Afficher le message précédent';

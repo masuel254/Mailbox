@@ -23,6 +23,13 @@ async def ui():
         check(not errs, 'aucune erreur JavaScript ' + (errs[0] if errs else ''))
         h = await pg.evaluate("cleanHtml('<p>x</p><img src=\"http://ex.com/logo.png\" alt=\"Alamo\">', true, true)")
         check('https://ex.com/logo.png' in h, 'image en http passée en https')
+        h = await pg.evaluate("""cleanHtml(markHidden('<style>.mob{display:block!important}@media(min-width:900px){.mob{display:none!important}}</style>'
+          + '<img class="desk" style="display:none" src="https://ex.com/big.png" alt="Grand">'
+          + '<img class="mob" style="display:none" src="https://ex.com/logo.png" alt="Alamo">'
+          + '<p>Bonjour</p><div style="display:none">watermark: X</div><p style="max-height:0;overflow:hidden">cache</p>'), true, true)""")
+        check("logo.png" in h, 'logo rendu visible par le style du mail : gardé')
+        check('watermark' not in h and 'cache' not in h, 'textes cachés du mail : retirés')
+        check('Bonjour' in h, 'texte normal gardé')
         await pg.screenshot(path='/tmp/pics.png', full_page=True)
         await b.close()
 asyncio.run(ui())
