@@ -45,6 +45,20 @@ async def main():
         check(await pg.input_value('#c-subj') == 'Devis cuisine' and 'voici ma demande' in await pg.input_value('#c-body'), 'brouillon repris tel quel')
         await pg.goto(APP + '/#/labels'); await pg.wait_for_timeout(1000)
         check('Brouillons · 2' in await pg.text_content('#view'), 'tuile Dossiers › Brouillons · 2')
+        # 2b. carnet complet du relais : quelqu'un absent des contacts, trouvé en tapant le début du prénom
+        def rq(path, data=None):
+            r = urllib.request.Request('http://localhost:8899' + path, data=json.dumps(data).encode() if data is not None else None, method='POST' if data is not None else 'GET', headers={'Authorization': 'Bearer s', 'Content-Type': 'application/json'})
+            return json.loads(urllib.request.urlopen(r, timeout=20).read())
+        rq('/contacts/top'); await pg.wait_for_timeout(3000)
+        sv = rq('/contacts/seen', {'addrs': '"REMI LEFEBVRE" <remi.lefebvre@gpauto.fr>', 'sent': True})
+        sg = rq('/contacts/suggest?q=rem')
+        check(sv.get('ok') and any(x['email'] == 'remi.lefebvre@gpauto.fr' for x in sg['items']), 'relais : envoi ajouté au carnet, trouvé avec « rem »')
+        await pg.evaluate("localStorage.removeItem('ml.recentTo')")
+        await pg.goto(APP + '/#/compose?mode=new&d=t2'); await pg.wait_for_timeout(1200)
+        await pg.fill('#c-to', 'rem'); await pg.wait_for_timeout(1200)
+        txt = await pg.text_content('.sugg:not(.sugg-fav)') if await pg.locator('.sugg:not(.sugg-fav)').count() else ''
+        check('remi.lefebvre@gpauto.fr' in (txt or ''), 'en tapant « rem », Rémi Lefebvre est proposé')
+        await pg.fill('#c-to', ''); await pg.click('#back'); await pg.wait_for_timeout(500)
         # 3. fichier partagé depuis l'iPhone
         r = share('FR_Rights-EU-payments.pdf', b'%PDF-1.4 test')
         check(r.get('ok'), 'relais : fichier partagé reçu')

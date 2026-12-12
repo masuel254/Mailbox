@@ -1032,7 +1032,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.33.0';
+const RELAY_V = '4.33.1';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -2082,7 +2082,7 @@ const routes = {
     if (r.dest === 'INBOX' && r.uids.length) { S.seen.freeUid = Math.max(S.seen.freeUid || 0, ...r.uids); save(); }
     return r;
   },
-  'POST /free/send': async (q, b) => freeSend(b),
+  'POST /free/send': async (q, b) => { const r = await freeSend(b); try { if (S.contacts && S.contacts.list) { [b.to, b.cc, b.bcc].filter(Boolean).join(',').split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).forEach(a => addContact(a.trim(), Date.now(), true)); save(); } } catch (e) {} return r; },
   'POST /free/readall': async (q, b) => withImap(async client => {
     const folder = await resolveFolder(client, (b && b.folder) || 'INBOX');
     const lock = await client.getMailboxLock(folder);
@@ -2139,8 +2139,27 @@ const routes = {
   'GET /transfer/status': async () => { const t = S.transfer; return t ? { path: t.path, label: t.label, total: t.total, done: t.done, failed: t.failed, state: t.state, error: t.error || '', deleteSource: t.deleteSource } : { state: 'none' }; },
   'GET /contacts': async q => {
     if (!S.contacts || !S.contacts.at) { buildContacts(); return { building: true, items: [] }; }
-    if (Date.now() - S.contacts.at > 7 * 864e5) buildContacts();
+    if (Date.now() - S.contacts.at > 864e5) buildContacts();
     return { items: findContacts(String(q.get('q') || '').slice(0, 200)) };
+  },
+  // Destinataires proposés en écrivant un mail : tout le carnet (Gmail + Free), début du nom ou de l'adresse, les gens à qui tu écris d'abord
+  'GET /contacts/suggest': async q => {
+    if (!S.contacts || !S.contacts.at) { buildContacts(); }
+    else if (Date.now() - S.contacts.at > 864e5) buildContacts();
+    const cur = norm(String(q.get('q') || '')).trim().slice(0, 80); if (cur.length < 1) return { items: [] };
+    const now = Date.now(), out = [];
+    for (const [email, c] of Object.entries((S.contacts && S.contacts.list) || {})) {
+      const n = norm(c.n || ''), e = email;
+      const sc = n.startsWith(cur) || e.startsWith(cur) ? 3 : n.split(/[^a-z0-9]+/).some(w => w.startsWith(cur)) || e.split(/[^a-z0-9]+/).some(w => w.startsWith(cur)) ? 2 : cur.length >= 3 && (n.includes(cur) || e.includes(cur)) ? 1 : 0;
+      if (sc) out.push({ email, name: c.n || '', sent: c.s || 0, count: c.c, last: c.t, sc: sc * 1000 + (c.s || 0) * 8 + Math.min(c.c, 50) + (c.t > now - 30 * 864e5 ? 60 : c.t > now - 180 * 864e5 ? 20 : 0) });
+    }
+    return { items: out.sort((a, b) => b.sc - a.sc).slice(0, 8) };
+  },
+  // Adresses d'un mail envoyé depuis l'appli (Gmail) : dans le carnet tout de suite
+  'POST /contacts/seen': async (q, b) => {
+    if (!S.contacts || !S.contacts.list) return { ok: false };
+    String(b.addrs || '').split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).slice(0, 50).forEach(a => addContact(a.trim(), Date.now(), !!b.sent));
+    save(); return { ok: true };
   },
   // Correspondants les plus fréquents (carnet bâti à partir des mails), pour l'onglet Contacts
   'GET /contacts/top': async q => {
@@ -2514,7 +2533,8 @@ server.listen(C.port, () => {
   setInterval(() => { if (S.timetree) ttSync().catch(() => {}); }, 5 * 60000);
   setInterval(() => { try { menageNightly(); } catch (e) { log('ménage nuit', e.message); } }, 20 * 60000);
   setTimeout(() => startIdle().catch(() => {}), 5000);
-  setTimeout(() => { if (!S.contacts || !S.contacts.at || Date.now() - S.contacts.at > 7 * 864e5) buildContacts(); }, 20000);
+  setTimeout(() => { if (!S.contacts || !S.contacts.at || Date.now() - S.contacts.at > 864e5) buildContacts(); }, 20000);
+  setInterval(() => { if (S.contacts && S.contacts.at && Date.now() - S.contacts.at > 864e5) buildContacts(); }, 3 * 3600e3);
   // reprise d'un transfert interrompu par un redémarrage
   if (S.transfer && S.transfer.state === 'running') { S.transfer.total = S.transfer.deleteSource ? S.transfer.done : 0; setTimeout(() => runTransfer(S.transfer), 8000); }
 });

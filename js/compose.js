@@ -312,6 +312,7 @@ function renderCompose(params) {
       if (viaFree) sent = await rapi('/free/send', { method: 'POST', body: { to: o.to, cc: o.cc, bcc: o.bcc, subject: o.subject, text: o.body, inReplyTo: o.inReplyTo, references: o.references, attachments: o.attachments, msgId, readReceipt: o.readReceipt, dsn: o.dsn } });
       else sent = await gmailSend(o, threadId);
       dropDraft(); rememberRecent([o.to, o.cc, o.bcc].join(','));
+      if (!viaFree && relayOn()) rapi('/contacts/seen', { method: 'POST', body: { addrs: [o.to, o.cc, o.bcc].filter(Boolean).join(', '), sent: true } }).catch(() => {});
       if (follow) rapi('/follow', { method: 'POST', body: { acc: viaFree ? 'free' : 'gmail', days: follow, sentAt: Date.now(), to: parseAddr(splitAddrs(o.to)[0] || '').name || toEmail, toEmail, subject: o.subject, threadId: sent && sent.threadId, messageId: sent && sent.id && viaFree ? sent.id : null } }).then(() => toast('Je te préviens si pas de réponse sous ' + follow + ' jours')).catch(e => toast('Rappel non enregistré : ' + e.message));
       Object.keys(state.lists).forEach(k => delete state.lists[k]);
       state.composeFrom = null;
@@ -342,7 +343,10 @@ function addrSuggest(input, onPick) {
   const box = document.createElement('div'); box.className = 'sugg'; box.hidden = true;
   input.closest('.row').after(box);
   let list = null;
-  const pool = async () => { if (list) return list; const c = LS.get('gcontacts', null); list = c ? c.list : []; if (!list.length) { try { list = await loadContacts(); } catch (e) { list = []; } } return list; };
+  const pool = async () => { if (list) return list; const c = LS.get('gcontacts', null); list = c ? c.list : []; if (!list.length) { try { list = await loadContacts(); } catch (e) { list = []; } } else if (Date.now() - (c.at || 0) > 6 * 3600e3) loadContacts(true).then(l => { list = l; }).catch(() => {}); return list; };
+  // Carnet complet du relais (tous tes échanges Gmail et Free), interrogé pendant que tu tapes
+  const remote = new Map(); let rT = null;
+  const ask = cur => { if (!relayOn() || remote.has(cur)) return; clearTimeout(rT); rT = setTimeout(async () => { try { const r = await rapi('/contacts/suggest?q=' + encodeURIComponent(cur)); remote.set(cur, r.items || []); if (nz(input.value.split(/[,;]/).pop().trim()) === cur) draw(); } catch (e) { remote.set(cur, []); } }, 200); };
   const nz = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const draw = async () => {
     const parts = input.value.split(/[,;]/), cur = nz(parts[parts.length - 1].trim());
@@ -359,6 +363,11 @@ function addrSuggest(input, onPick) {
     }
     box.className = 'sugg';
     (await pool()).forEach(p => p.emails.forEach(e => { if (got.has(e)) return; const n = nz(p.name), em = nz(e); const sc = n.startsWith(cur) || em.startsWith(cur) ? 3 : n.split(/\s+/).some(w => w.startsWith(cur)) ? 2 : n.includes(cur) || em.includes(cur) ? 1 : 0; if (sc) res.push({ p, e, sc: sc * 1000 + (p.sent || 0) * 5 + (p.count || 0) + ((p.last || 0) > Date.now() - 90 * 864e5 ? 50 : 0) }); }));
+    // ce que tu as envoyé depuis MailBox récemment
+    LS.get('recentTo', []).forEach(r => { if (got.has(r.e) || res.some(x => x.e === r.e)) return; const n = nz(r.name), em = nz(r.e); const sc = n.startsWith(cur) || em.startsWith(cur) ? 3 : n.split(/\s+/).some(w => w.startsWith(cur)) ? 2 : 0; if (sc) res.push({ p: { name: r.name || r.e }, e: r.e, sc: sc * 1000 + 300 }); });
+    // carnet complet du relais
+    const rem = remote.get(cur); if (!rem) ask(cur);
+    (rem || []).forEach(r => { if (got.has(r.email) || isMe(r.email)) return; const ex = res.find(x => x.e === r.email); const sc = r.sc + 100; if (ex) { ex.sc = Math.max(ex.sc, sc); if (!ex.p.name || ex.p.name === ex.e) ex.p = { name: r.name || ex.p.name }; } else res.push({ p: { name: r.name || r.email }, e: r.email, sc }); });
     res.sort((a, b) => b.sc - a.sc);
     const top = res.slice(0, 6);
     box.hidden = !top.length;

@@ -42,6 +42,7 @@
 ## Dernières versions
 
 
+- **4.33.1** (relais modifié) : suggestions de destinataires dans tout le carnet du relais (`GET /contacts/suggest`, début du nom ou de l'adresse, priorité aux gens à qui Samuel écrit), plus seulement les 600 plus fréquents. Mails envoyés ajoutés au carnet aussitôt (`POST /contacts/seen` pour Gmail, dans `/free/send` pour Free). Carnet refait chaque jour (avant : chaque semaine). Copie locale des contacts rafraîchie après 6 h.
 - **4.33.0** (relais modifié) :
   - Brouillons : écran `#/drafts` (`renderDrafts`, `draftList`), pastille sur Écrire (`#badge-drafts`), tuile Dossiers › Brouillons (avant : lien vers les brouillons Gmail, que MailBox n'utilise pas), bandeau « n brouillons en cours » dans Écrire. Chaque nouveau mail a son brouillon (`d=` dans l'adresse) ; une réponse se rouvre via sa conversation (`state.resumeDraft`). Pièces jointes non gardées dans les brouillons.
   - Destinataires récents toujours visibles sous « À » (`recentPeople`, `rememberRecent` à l'envoi, LS `recentTo`).
