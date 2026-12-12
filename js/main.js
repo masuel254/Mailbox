@@ -111,6 +111,15 @@ if (window.visualViewport) {
   const vvFix = () => document.body.classList.toggle('zoomed', window.visualViewport.scale > 1.02);
   window.visualViewport.addEventListener('resize', vvFix); window.visualViewport.addEventListener('scroll', vvFix);
 }
+/* Zoom resté actif en changeant d'écran (ex. après un champ touché) : on revient à la taille normale,
+   sinon la barre du bas reste cachée. Basculer la balise viewport force iPhone à dézoomer. */
+window.addEventListener('hashchange', () => setTimeout(() => {
+  const vv = window.visualViewport; if (!vv || vv.scale <= 1.02) return;
+  const m = document.querySelector('meta[name=viewport]'); if (!m) return;
+  const c = m.getAttribute('content');
+  m.setAttribute('content', 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+  setTimeout(() => { m.setAttribute('content', c); document.body.classList.toggle('zoomed', vv.scale > 1.02); }, 350);
+}, 150));
 /* iPhone : barres fixes du bas (Répondre, onglets, sélection) qui « remontent » au milieu de l'écran.
    Cause : après un clavier, un retour d'arrière-plan ou un défilement à inertie, iOS garde parfois une ancienne
    hauteur d'écran pour les éléments fixés en bas. On mesure où la barre est vraiment et on la recolle au bas

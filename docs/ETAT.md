@@ -42,6 +42,7 @@
 ## Dernières versions
 
 
+- **4.33.3** : barre du bas disparue après retour d'un mail ouvert par notification : page restée zoomée (la barre est masquée exprès quand c'est zoomé). `maximum-scale=1` dans le viewport (plus de zoom auto en touchant un champ) et dézoom forcé au changement d'écran. À confirmer sur iPhone.
 - **4.33.2** (relais modifié) : fichier partagé → notification MailBox « Fichier reçu » ; la toucher ouvre `#/shared` (`openSharedCompose`), nouveau mail avec le fichier joint. Raccourci de Samuel créé et testé (Recevoir depuis Feuille partagée → Obtenir le contenu de l'URL POST Formulaire `file` = Entrée de raccourci, en-tête Authorization). Un raccourci ne peut pas ouvrir une appli web, d'où la notification.
 - **4.33.1** (relais modifié) : suggestions de destinataires dans tout le carnet du relais (`GET /contacts/suggest`, début du nom ou de l'adresse, priorité aux gens à qui Samuel écrit), plus seulement les 600 plus fréquents. Mails envoyés ajoutés au carnet aussitôt (`POST /contacts/seen` pour Gmail, dans `/free/send` pour Free). Carnet refait chaque jour (avant : chaque semaine). Copie locale des contacts rafraîchie après 6 h.
 - **4.33.0** (relais modifié) :
