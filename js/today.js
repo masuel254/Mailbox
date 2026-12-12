@@ -73,6 +73,7 @@ async function renderToday(force, quiet) {
   if (!quiet || !$('#td')) v.innerHTML = `<div class="sticky-head"><div class="top"><div class="td-hello"><h1>${esc(hello + (first ? ' ' + first : ''))}</h1><small>${esc(now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</small></div>
       <button class="icon-btn" id="btn-refresh" aria-label="Actualiser">${ICON.refresh}</button><a class="icon-btn" href="#/settings" aria-label="Réglages">${ICON.gear}</a></div>
       ${homeSeg('today')}</div>
+    ${vacationBanner()}
     <div id="td"><div class="td-rem-slot">${state.evRemN ? `<a class="td-rem" href="#/agenda">🔔 <b>${state.evRemN} rappel${state.evRemN > 1 ? 's' : ''} d’agenda</b><span>Voir</span></a>` : ''}</div>${(() => { const sn = LS.get('todaySnap', null); return sn && sn.d === dayKey(now) && sn.h ? sn.h : `<div class="td-brief" id="td-brief"><b>✦ En bref</b><span class="td-load">Je prépare ta journée…</span></div>
     <h2 class="sec" id="td-mh">À traiter</h2><div class="card td-card" id="td-mails"><div class="loading">Chargement…</div></div>
     <h2 class="sec"><span>Agenda du jour</span><a class="sec-btn" href="#/agenda">Semaine</a></h2><div class="card td-card" id="td-ag"><div class="loading">Chargement…</div></div>
@@ -157,3 +158,5 @@ async function renderToday(force, quiet) {
   // Ouverture instantanée la prochaine fois : le dernier écran du jour est gardé sur l'iPhone, puis remis à jour en arrière-plan
   try { const cl = $('#td').cloneNode(true); $$('.td-w', cl).forEach(r => { r.removeAttribute('style'); ['open', 'b', 'sw'].forEach(k => delete r.dataset[k]); }); $$('.td-swipe', cl).forEach(r => r.classList.remove('far')); $$('.td-rem-slot', cl).forEach(r => r.remove()); LS.set('todaySnap', { d: dayKey(now), h: cl.innerHTML }); } catch (e) {}
 }
+
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#vac-ban')) vacationSheet(); });

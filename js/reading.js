@@ -37,6 +37,7 @@ function bindReadTools() {
   // Traduire : proposé seulement si le mail ne semble pas écrit en français
   const tb = $('#ai-tr'); if (tb && !looksFrench(ctx.text)) { tb.hidden = false; tb.onclick = () => aiTranslate(ctx, tb); }
   const pr = $('#t-print'); if (pr) pr.onclick = () => printMail(ctx);
+  const ru = $('#t-rule'); if (ru) ru.onclick = () => { const tb = $('#tb-more'); if (tb) tb.hidden = true; ruleSheet({ from: ctx.fromEmail }); };
   quickReplies(ctx);
 }
 function looksFrench(t) {
@@ -651,6 +652,7 @@ async function renderLabels() {
     const blk = g.find(isBlk) || f.find(isBlk);
     const sub = freeOn() ? 'Gmail + Free' : 'Gmail';
     return `<h2 class="sec">Entretien</h2><div class="vtiles">`
+      + `<a class="vtile" href="#/rules">${ICON.tag}<b>Règles</b><small>Classement automatique</small></a>`
       + `<a class="vtile" href="#/drafts">${ICON.pen}<b>Brouillons${draftList().length ? ' · ' + draftList().length : ''}</b><small>Mails pas encore envoyés</small></a>`
       + (LS.get('outboxN', 0) ? `<a class="vtile" href="#/outbox">${ICON.send}<b>À envoyer · ${LS.get('outboxN', 0)}</b><small>Sans réseau</small></a>` : '')
       + `<a class="vtile" href="#/menage">${ICON.spark}<b>Ménage IA</b><small>Virer les pubs</small></a>`

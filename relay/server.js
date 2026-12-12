@@ -1035,7 +1035,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.35.0';
+const RELAY_V = '4.36.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -2233,6 +2233,8 @@ const routes = {
   'POST /sender/purge': async (q, b) => senderPurge(String(b.email || ''), false),
   'POST /snooze': async (q, b) => snooze(b),
   'POST /snooze/cancel': async (q, b) => { const it = (S.snoozed || []).find(x => x.id === b.id); if (!it) return { ok: true }; await unsnooze(it); S.snoozed = S.snoozed.filter(x => x.id !== it.id); save(); return { ok: true }; },
+  'GET /free/rules': async () => ({ items: (S.rules || []).map(r => ({ from: r.from, folder: r.folder })) }),
+  'POST /free/rule/del': async (q, b) => { const from = String(b.from || '').toLowerCase().trim(); S.rules = (S.rules || []).filter(r => r.from !== from); save(); return { ok: true }; },
   'POST /free/rule': async (q, b) => { const from = String(b.from || '').toLowerCase().trim(), folder = String(b.folder || '').trim(); if (!from || !folder) throw Object.assign(new Error('Règle incomplète'), { code: 400 }); S.rules = (S.rules || []).filter(r => r.from !== from).concat({ from, folder }); save(); return { ok: true }; },
   'POST /ai/task': async (q, b) => aiCall('Tu transformes un mail en tâche à faire pour son destinataire (Samuel). Date du jour : ' + (b.today || new Date().toISOString().slice(0, 16)) + '. Réponds UNIQUEMENT en JSON {"title":"verbe à l’infinitif + objet, 8 mots max","due":"AAAA-MM-JJTHH:MM ou null"}. Si le mail fixe une échéance, mets la veille ou le jour même à 9:00 ; sinon null.', 'Objet : ' + (b.subject || '') + '\nDe : ' + (b.from || '') + '\n\n' + String(b.text || '').slice(0, 6000), 400),
   'POST /ai/agenda': async (q, b) => aiCall('Tu es l’assistant de Samuel. Tu fais la synthèse de son agenda pour ' + (b.scope === 'week' ? 'la semaine' : b.scope === 'weekend' ? 'le week-end (samedi et dimanche)' : 'la journée') + ' indiquée, en français, ton direct et utile, phrases courtes, sans tirets cadratins, sans rien inventer (n’utilise que les événements fournis). Chaque ligne numérotée est un événement réel à prendre en compte, y compris les événements sur plusieurs jours (voyage, vacances, déplacement) qui couvrent toute la période et les événements [TimeTree] (agenda familial) : ne dis jamais qu’il n’y a aucun événement si la liste en contient. Repère : les moments chargés, les enchaînements serrés ou chevauchements, les déplacements (lieux différents proches dans le temps), les créneaux libres utiles, ce qu’il faut préparer, et les événements familiaux (calendrier TimeTree). Date et heure actuelles : ' + (b.now || '') + '. Réponds UNIQUEMENT en JSON {"titre":"une phrase d’accroche","resume":"2 à 3 phrases","jours":[{"jour":"lundi 23","points":["…"]}],"attention":["conflits, enchaînements serrés, oublis possibles"],"libre":["créneaux libres notables"],"preparer":["choses à préparer"]}. Pour une journée, jours contient un seul élément. Listes vides si rien.', String(b.text || '').slice(0, 9000), 1400),

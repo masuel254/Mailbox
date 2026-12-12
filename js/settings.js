@@ -79,6 +79,7 @@ function renderSettings() {
       <label class="f"><span>Taille du texte : <b id="s-fs-v">${settings.fontSize}</b> px</span><input type="range" id="s-fs" min="15" max="26" step="1" value="${settings.fontSize}"></label>
       <label class="f">Ton prénom (accueil)<input id="s-name" autocomplete="given-name" value="${esc(settings.myName || '')}" placeholder="Samuel"></label>
       <label class="switch">Ouvrir sur « Aujourd’hui »<input type="checkbox" id="s-home" ${settings.home === 'today' ? 'checked' : ''}></label>
+      <button type="button" class="btn" id="s-vac" style="width:100%;margin:4px 0 10px">✈︎ Réponse d’absence (Gmail)</button>
       <label class="f">Délai pour annuler un envoi<select id="s-undo">${[5, 10, 20, 30].map(n => `<option value="${n}" ${(+settings.undoSec || 10) === n ? 'selected' : ''}>${n} secondes</option>`).join('')}</select></label>
       <label class="f">Signature Gmail<textarea id="s-sig-g" rows="3" placeholder="Samuel">${esc(settings.sigGmail || '')}</textarea></label>
       <label class="f">Signature Free<textarea id="s-sig-f" rows="3" placeholder="Samuel">${esc(settings.sigFree || '')}</textarea></label>
@@ -131,6 +132,7 @@ function renderSettings() {
   $('#s-name').oninput = e => { settings.myName = e.target.value.trim(); saveSettings(); };
   $('#s-home').onchange = e => { settings.home = e.target.checked ? 'today' : 'inbox'; saveSettings(); };
   $('#s-sig-g').oninput = e => { settings.sigGmail = e.target.value; saveSettings(); };
+  $('#s-vac').onclick = () => vacationSheet();
   $('#s-undo').onchange = e => { settings.undoSec = +e.target.value; saveSettings(); toast('Délai d’annulation : ' + e.target.value + ' s'); };
   $('#s-sig-f').oninput = e => { settings.sigFree = e.target.value; saveSettings(); };
   $('#s-fs').oninput = e => { settings.fontSize = +e.target.value; $('#s-fs-v').textContent = settings.fontSize; saveSettings(); };

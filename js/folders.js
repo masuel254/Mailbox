@@ -131,6 +131,9 @@ const GUIDE = [
     <p><b>Destinataires</b> : touche « À » pour voir tes 5 contacts récents ; tape quelques lettres (« rem ») pour chercher dans tous tes échanges Gmail et Free. Chaque personne choisie devient une pastille ; touche une pastille pour la retirer.</p>
     <p><b>Lire un mail</b> : les actions tiennent sur une rangée ; ✦ Résumer, ✦ Réponse IA et Traduire (proposé pour un mail en langue étrangère) sont juste en dessous. Sous le mail, « Répondre vite » prépare une réponse courte en un toucher. Plus › PDF / Imprimer pour garder un mail.</p>
     <p><b>Rechercher</b> : touche la loupe pour retrouver tes dernières recherches ; les filtres rapides (Pièces jointes, Non lus, Cette semaine, Ce mois-ci) s'ajoutent d'un toucher.</p>
+    <p><b>Réponse d’absence</b> : Réglages › Réponse d’absence. Gmail répond tout seul pendant tes congés ; un bandeau le rappelle sur Aujourd’hui.</p>
+    <p><b>Règles</b> : Dossiers › Règles, ou dans un mail Plus › Toujours classer. Les prochains mails de cette personne iront directement dans le dossier choisi, même MailBox fermé.</p>
+    <p><b>Fichiers échangés</b> : dans « Tous les échanges avec… », touche 📎 Fichiers échangés pour retrouver toutes les pièces jointes avec cette personne.</p>
     <p><b>Annuler un envoi</b> : délai réglable dans Réglages (10 secondes par défaut).</p>
     <p><b>Envoyer un fichier avec MailBox</b> : depuis Fichiers, Photos ou une autre app, <b>Partager › Envoyer avec MailBox</b> (raccourci à créer une fois, voir Réglages). En ouvrant MailBox, le fichier est proposé en pièce jointe d'un nouveau mail.</p>
     <p><b>☆</b> épingle un dossier dans les Favoris, en haut. <b>Chercher un dossier</b> filtre par nom.</p>
@@ -566,4 +569,126 @@ function dbxSheet(a, src, ctx, fetcher, btn) {
     } catch (e) { go.disabled = false; go.textContent = 'Enregistrer'; toast(e.message); }
   };
   main();
+}
+
+/* ---------- Vague 2 (4.36) : absence, règles automatiques, fichiers échangés avec une personne ---------- */
+
+/* Réponse automatique d'absence (Gmail) : réglée chez Google, elle répond même quand MailBox est fermé */
+async function vacationSheet() {
+  openSheet(`<span class="grip"></span><h2>Réponse d’absence</h2><div class="loading">Lecture du réglage Gmail…</div>`);
+  let v = {};
+  try { v = (await api('settings/vacation')) || {}; } catch (e) { $('#sheet').innerHTML = `<span class="grip"></span><h2>Réponse d’absence</h2><p class="fhint">Impossible de lire le réglage Gmail : ${esc(e.message)}</p>`; return; }
+  const day = ms => { if (!ms) return ''; const d = new Date(+ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  const tomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); return day(d.getTime()); };
+  openSheet(`<span class="grip"></span><h2>Réponse d’absence</h2>
+    <p class="fhint">Gmail répond tout seul à chaque personne qui t’écrit (une fois tous les 4 jours par personne), même MailBox fermé. La boîte Free n’a pas cette fonction.</p>
+    <label class="c-sw vac-sw"><span class="tx"><b>Activer la réponse d’absence</b></span><input type="checkbox" id="va-on" ${v.enableAutoReply ? 'checked' : ''}><span class="tg" aria-hidden="true"></span></label>
+    <div class="vac-dates"><label class="f">Du<input type="date" id="va-from" value="${day(v.startTime) || day(Date.now())}"></label><label class="f">Au (inclus)<input type="date" id="va-to" value="${day(v.endTime ? +v.endTime - 864e5 : 0) || tomorrow()}"></label></div>
+    <label class="f">Objet<input id="va-subj" value="${esc(v.responseSubject || 'Absent')}" autocomplete="off"></label>
+    <label class="f">Message<textarea id="va-body" rows="6">${esc(v.responseBodyPlainText || 'Bonjour,\n\nJe suis absent et je lirai votre message à mon retour.\n\nCordialement,\nSamuel')}</textarea></label>
+    <label class="c-sw"><span class="tx"><b>Répondre seulement à mes contacts</b></span><input type="checkbox" id="va-ct" ${v.restrictToContacts ? 'checked' : ''}><span class="tg" aria-hidden="true"></span></label>
+    <button class="btn primary" id="va-ok" style="width:100%;margin-top:10px">Enregistrer</button>`);
+  $('#va-ok').onclick = async () => {
+    const on = $('#va-on').checked, f = $('#va-from').value, t = $('#va-to').value;
+    if (on && f && t && t < f) { toast('La date de fin est avant la date de début'); return; }
+    const body = { enableAutoReply: on, responseSubject: $('#va-subj').value.trim(), responseBodyPlainText: $('#va-body').value, restrictToContacts: $('#va-ct').checked, restrictToDomain: false };
+    if (f) body.startTime = String(new Date(f + 'T00:00').getTime());
+    if (t) body.endTime = String(new Date(t + 'T00:00').getTime() + 864e5);
+    const b = $('#va-ok'); b.disabled = true;
+    try { await api('settings/vacation', { method: 'PUT', body }); LS.set('vacation', { on, end: body.endTime ? +body.endTime : 0 }); closeSheet(); toast(on ? 'Réponse d’absence activée' : 'Réponse d’absence arrêtée'); route(); }
+    catch (e) { b.disabled = false; toast('Gmail : ' + e.message); }
+  };
+}
+/* Bandeau rappel quand l'absence est en route (Aujourd'hui) */
+function vacationBanner() {
+  const v = LS.get('vacation', null);
+  if (!v || !v.on || (v.end && v.end < Date.now())) return '';
+  return `<button type="button" class="vac-ban" id="vac-ban">✈︎ Réponse d’absence active${v.end ? ' jusqu’au ' + esc(new Date(v.end - 864e5).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })) : ''}<b>Modifier</b></button>`;
+}
+
+/* Règles automatiques : « les mails de X vont toujours dans le dossier Y » (filtres Gmail + règles Free du relais) */
+async function renderRules() {
+  const v = $('#view');
+  v.innerHTML = `<div class="top"><a class="back" href="#/labels">${ICON.back}Dossiers</a><button class="btn primary" id="ru-new" style="height:40px">+ Règle</button></div>
+    <h1 class="thread-title">Règles automatiques</h1>
+    <p class="fhint">Chaque nouveau mail qui correspond est classé tout seul, même quand MailBox est fermé.</p>
+    <div id="ru-list"><div class="loading">Lecture des règles…</div></div>`;
+  $('#ru-new').onclick = () => ruleSheet({});
+  const rows = [];
+  try {
+    const [labels, fl] = await Promise.all([getLabels(), api('settings/filters').catch(() => ({}))]);
+    const blk = (labels.find(x => x.name === BLOCK_LABEL) || {}).id;
+    ((fl || {}).filter || []).forEach(f => {
+      const add = (f.action && f.action.addLabelIds || []).filter(x => x !== blk && !/^(STARRED|IMPORTANT|UNREAD|INBOX|TRASH|SPAM|CATEGORY_)/.test(x));
+      if ((f.action && f.action.addLabelIds || []).includes(blk)) return; // les blocages ont leur propre écran
+      const c = f.criteria || {}, what = c.from ? 'De ' + c.from : c.subject ? 'Objet contient « ' + c.subject + ' »' : c.query ? c.query : c.to ? 'À ' + c.to : '';
+      if (!what) return;
+      const to = add.map(id => (labelById(id) || {}).name).filter(Boolean).join(', ');
+      const acts = [to ? 'classé dans ' + to : '', (f.action.removeLabelIds || []).includes('INBOX') ? 'hors réception' : '', (f.action.removeLabelIds || []).includes('UNREAD') ? 'marqué lu' : '', (f.action.addLabelIds || []).includes('TRASH') ? 'supprimé' : ''].filter(Boolean).join(', ');
+      rows.push({ acc: 'gmail', id: f.id, what, acts: acts || 'action Gmail' });
+    });
+  } catch (e) {}
+  if (freeOn()) { try { ((await rapi('/free/rules')).items || []).forEach(r => rows.push({ acc: 'free', from: r.from, what: 'De ' + r.from, acts: 'classé dans ' + r.folder })); } catch (e) {} }
+  const box = $('#ru-list'); if (!box) return;
+  box.innerHTML = rows.length ? rows.map((r, i) => `<div class="dr-row"><div class="dr-open" style="cursor:default"><span class="dr-top"><b>${esc(r.what)}</b><small class="acc-tag ${r.acc}">${r.acc === 'free' ? 'Free' : 'Gmail'}</small></span><span class="dr-body">→ ${esc(r.acts)}</span></div><button type="button" class="dr-del" data-del="${i}" aria-label="Supprimer la règle">${ICON.trash}</button></div>`).join('')
+    : '<div class="empty">Aucune règle pour l’instant. Ouvre un mail › Plus › Toujours classer, ou touche « + Règle ».</div>';
+  $$('[data-del]', box).forEach(b => b.onclick = async () => {
+    const r = rows[+b.dataset.del]; if (!(await askConfirm('Supprimer la règle « ' + r.what + ' » ?', 'Supprimer'))) return;
+    try { if (r.acc === 'free') await rapi('/free/rule/del', { method: 'POST', body: { from: r.from } }); else await api('settings/filters/' + r.id, { method: 'DELETE' }); toast('Règle supprimée'); renderRules(); }
+    catch (e) { toast('Suppression impossible : ' + e.message); }
+  });
+}
+async function ruleSheet(pre) {
+  const labels = (await getLabels().catch(() => [])).filter(l => l.type === 'user' && l.name !== BLOCK_LABEL).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  let ffold = []; if (freeOn()) { try { const r = await rapi('/free/folders?tree=1'); ffold = (r.folders || []).map(x => x.path).filter(Boolean); } catch (e) {} }
+  openSheet(`<span class="grip"></span><h2>Nouvelle règle</h2>
+    <label class="f">Quand un mail vient de<input id="ru-from" value="${esc(pre.from || '')}" placeholder="adresse, nom ou @domaine.fr" autocomplete="off" autocapitalize="off"></label>
+    <label class="f">Le classer dans (Gmail)<select id="ru-lab"><option value="">Ne pas classer</option>${labels.map(l => `<option value="${esc(l.id)}" ${pre.label && pre.label === l.name ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
+    ${ffold.length ? `<label class="f">Le classer dans (Free)<select id="ru-ff"><option value="">Ne pas classer</option>${ffold.map(f => `<option ${pre.label && f.toLowerCase().endsWith(pre.label.toLowerCase()) ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></label>` : ''}
+    <label class="c-sw"><span class="tx"><b>Le garder aussi dans la réception</b></span><input type="checkbox" id="ru-in"><span class="tg" aria-hidden="true"></span></label>
+    <label class="c-sw"><span class="tx"><b>Le marquer comme lu</b></span><input type="checkbox" id="ru-read"><span class="tg" aria-hidden="true"></span></label>
+    <button class="btn primary" id="ru-ok" style="width:100%;margin-top:10px">Créer la règle</button>`);
+  $('#ru-ok').onclick = async () => {
+    const from = $('#ru-from').value.trim(), lab = $('#ru-lab').value, ff = $('#ru-ff') ? $('#ru-ff').value : '';
+    if (!from) { toast('Indique l’expéditeur'); return; }
+    if (!lab && !ff) { toast('Choisis un dossier'); return; }
+    const b = $('#ru-ok'); b.disabled = true;
+    try {
+      if (lab) { const rm = []; if (!$('#ru-in').checked) rm.push('INBOX'); if ($('#ru-read').checked) rm.push('UNREAD'); await api('settings/filters', { method: 'POST', body: { criteria: { from }, action: { addLabelIds: [lab], removeLabelIds: rm } } }); }
+      if (ff) await rapi('/free/rule', { method: 'POST', body: { from, folder: ff } });
+      closeSheet(); toast('Règle créée : les prochains mails seront classés tout seuls');
+      if (location.hash === '#/rules') renderRules();
+    } catch (e) { b.disabled = false; toast('Règle impossible : ' + e.message); }
+  };
+}
+
+/* Fichiers échangés avec une personne : toutes les pièces jointes, du plus récent au plus ancien */
+async function renderFiles(email) {
+  email = String(email || '').toLowerCase();
+  const v = $('#view');
+  v.innerHTML = `<div class="top"><a class="back" href="#" id="back">${ICON.back}Retour</a></div>
+    <h1 class="thread-title">Fichiers échangés</h1><p class="fhint">${esc(email)}</p><div id="fl-list"><div class="loading">Recherche des pièces jointes…</div></div>`;
+  $('#back').onclick = e => { e.preventDefault(); goBack(); };
+  const out = [];
+  const q = `(from:${email} OR to:${email} OR cc:${email}) has:attachment`;
+  try {
+    const r = (await api('messages?' + new URLSearchParams({ q, maxResults: 30 }))) || {};
+    const ms = await pool((r.messages || []).slice(0, 30), 4, x => fastFetch('msgf:' + x.id, () => api('messages/' + x.id + '?format=full')).catch(() => null));
+    ms.filter(Boolean).forEach(m => { const acc = { att: [] }; walkParts(m.payload, acc); acc.att.filter(a => a.name && !(a.inline && /^image\//.test(a.mime || '') && (a.size || 0) < 30000)).forEach(a => out.push({ a, date: +m.internalDate, from: parseAddr(hdr(m, 'From')), subj: hdr(m, 'Subject'), fetch: x => attData(m.id, x), open: '#/thread/' + encodeURIComponent(m.threadId) })); });
+  } catch (e) {}
+  if (freeOn()) {
+    try {
+      const r = await rapi('/free/search?' + new URLSearchParams({ q: 'from:' + email + ' OR to:' + email, limit: '60' }));
+      const its = (r.items || []).filter(it => it.att || it.hasAtt || it.attachments).slice(0, 15);
+      const ms = await pool(its, 3, it => rapi('/free/message?' + new URLSearchParams({ folder: it.folder, uid: it.uid })).then(m => ({ m, it })).catch(() => null));
+      ms.filter(Boolean).forEach(({ m, it }) => (m.attachments || m.att || []).filter(a => !a.inline || !/^image\//.test(a.mime || '')).forEach(a => out.push({ a, date: it.date || +new Date(m.date), from: m.from || {}, subj: m.subject, fetch: x => x.data ? Promise.resolve(x.data) : rapi('/free/attachment?' + new URLSearchParams({ folder: it.folder, uid: it.uid, idx: x.idx })).then(r => r.data), open: '#/free/' + encodeURIComponent(it.folder) + '/' + it.uid })));
+    } catch (e) {}
+  }
+  out.sort((x, y) => y.date - x.date);
+  const box = $('#fl-list'); if (!box) return;
+  const kb = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round((n || 0) / 1024)) + ' Ko';
+  const ext = n => (String(n).split('.').pop() || '').slice(0, 4).toUpperCase();
+  box.innerHTML = out.length ? out.map((f, i) => `<div class="fl-row"><button type="button" class="fl-open" data-i="${i}"><span class="fl-ic">${esc(ext(f.a.name))}</span><span class="fl-t"><b>${esc(f.a.name)}</b><small>${esc(f.from.name || f.from.email || '')} · ${esc(new Date(f.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }))} · ${kb(f.a.size)}</small></span></button><a class="fl-mail" href="${f.open}" aria-label="Ouvrir le mail">Mail ›</a></div>`).join('')
+    : '<div class="empty">Aucune pièce jointe trouvée avec cette personne.</div>';
+  $$('.fl-open', box).forEach(b => b.onclick = () => { const f = out[+b.dataset.i]; openAttachment(f.fetch, f.a, b); });
 }

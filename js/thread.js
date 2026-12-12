@@ -83,6 +83,7 @@ async function renderThread(id) {
       <button id="t-todo">${ICON.todo}À faire</button>
       <button id="t-cal">${ICON.cal}Agenda</button>
       <button id="t-print">${ICON.pen}PDF / Imprimer</button>
+      <button id="t-rule">${ICON.tag}Toujours classer</button>
       <button id="t-keep" class="am-wide">${ICON.archive}Toujours garder</button>
       <button id="t-clean" class="am-wide">${ICON.trash}Tous ses mails</button>
       ${mineLast ? '' : `<button id="t-block" class="am-wide danger">${ICON.block}Bloquer l’expéditeur</button>`}
@@ -167,6 +168,7 @@ async function renderFree(folder, uid) {
       <button id="t-todo">${ICON.todo}À faire</button>
       <button id="t-cal">${ICON.cal}Agenda</button>
       <button id="t-print">${ICON.pen}PDF / Imprimer</button>
+      <button id="t-rule">${ICON.tag}Toujours classer</button>
       <button id="t-keep" class="am-wide">${ICON.archive}Toujours garder</button>
       <button id="t-clean" class="am-wide">${ICON.trash}Tous ses mails</button>
       ${fMine ? '' : `<button id="t-block" class="am-wide danger">${ICON.block}Bloquer l’expéditeur</button>`}
