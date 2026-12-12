@@ -2,7 +2,7 @@
    Le code est découpé par domaine ; les fichiers sont chargés dans l'ordre de index.html et partagent la même portée. */
 'use strict';
 
-const APP_VERSION = '4.37.4';
+const APP_VERSION = '4.37.5';
 const RELAY_LATEST = '4.37.0';
 const APP_DATE = '12/12/2026';
 
@@ -280,7 +280,9 @@ function splitAddrs(s) {
   if (cur.trim()) out.push(cur.trim());
   return out;
 }
-const isMe = email => !!email && [settings.email, settings.freeEmail].some(x => x && email.toLowerCase() === x.toLowerCase());
+// Gmail ignore les points et ce qui suit « + » : samuel.morieux@ = samuelmorieux@ = samuel.morieux+x@
+const mailKey = e => { e = String(e || '').toLowerCase().trim(); const [u, d] = e.split('@'); if (!d) return e; return /^(gmail|googlemail)\.com$/.test(d) ? u.split('+')[0].replace(/\./g, '') + '@gmail.com' : e; };
+const isMe = email => !!email && [settings.email, settings.freeEmail].some(x => x && mailKey(email) === mailKey(x));
 const shortName = a => isMe(a.email) ? 'moi' : (a.name.split(/\s+/)[0].length > 1 && a.name !== a.email ? a.name : a.email);
 function initials(name) { const p = name.replace(/[^\p{L}\s]/gu, '').trim().split(/\s+/); return ((p[0] || '?')[0] + (p[1] ? p[1][0] : '')).toUpperCase(); }
 function dayLabel(ms) {

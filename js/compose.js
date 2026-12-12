@@ -444,7 +444,7 @@ function addrSuggest(ta, onPick) {
     let res = [], title = '';
     if (!cur) {
       title = 'Récents';
-      res = recentPeople(pl, got, 5).map(r => { const p = byE.get(r.e) || {}, l = LS.get('recentTo', []).find(x => x.e === r.e); return { name: r.name, e: r.e, sent: p.sent, count: p.count, last: Math.max(p.last || 0, (l && l.at) || 0) }; });
+      res = recentPeople(pl, got, 12).map(r => { const p = byE.get(r.e) || {}, l = LS.get('recentTo', []).find(x => x.e === r.e); return { name: r.name, e: r.e, sent: p.sent, count: p.count, last: Math.max(p.last || 0, (l && l.at) || 0) }; });
     } else {
       const add = (name, e, sc, m) => { e = String(e || '').toLowerCase(); if (!e || got.has(e) || isMe(e)) return; const ex = res.find(x => x.e === e); if (ex) { ex.sc = Math.max(ex.sc, sc); if (!ex.name && name) ex.name = name; ['sent', 'count', 'last'].forEach(k => { if ((m[k] || 0) > (ex[k] || 0)) ex[k] = m[k]; }); } else res.push(Object.assign({ name: name && name !== e ? name : '', e, sc }, m)); };
       const score = (n, em) => n.startsWith(cur) || em.startsWith(cur) ? 3 : n.split(/[^a-z0-9]+/).some(w => w.startsWith(cur)) || em.split(/[^a-z0-9]+/).some(w => w.startsWith(cur)) ? 2 : cur.length >= 3 && (n.includes(cur) || em.includes(cur)) ? 1 : 0;
@@ -457,6 +457,26 @@ function addrSuggest(ta, onPick) {
     }
     shown = res;
     box.hidden = !res.length;
+    // champ vide (choix A, 4.37.5) : une seule ligne de pastilles « Récents », « + N » déplie la liste complète
+    if (title && !box.dataset.all) {
+      box.className = 'asug asug-pills';
+      box.innerHTML = res.map((r, i) => `<button type="button" class="rp" data-i="${i}" title="${esc(r.e)}"><span class="av">${esc(initials(r.name || r.e))}</span>${esc(firstName(r.name || r.e))}</button>`).join('') + '<button type="button" class="rp rp-more" hidden></button>';
+      const pills = $$('.rp:not(.rp-more)', box), more = $('.rp-more', box);
+      // on retire les dernières pastilles jusqu'à ce que tout (avec « + N ») tienne sur la ligne
+      const fit = () => {
+        pills.forEach(p => { p.hidden = false; }); more.hidden = true;
+        let n = pills.length;
+        const over = () => box.scrollWidth > box.clientWidth + 1;
+        while (n > 1 && over()) { pills[--n].hidden = true; more.hidden = false; more.textContent = '+ ' + (pills.length - n); }
+        while (n > 1 && over()) { pills[--n].hidden = true; more.textContent = '+ ' + (pills.length - n); }
+      };
+      fit(); requestAnimationFrame(fit); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+      pills.forEach(b => { b.onpointerdown = ev => ev.preventDefault(); b.onclick = () => { const r = shown[+b.dataset.i]; if (!r) return; commit(fmtRecipient(r.name, r.e)); typ.focus(); draw(); }; });
+      more.onpointerdown = ev => ev.preventDefault();
+      more.onclick = () => { box.dataset.all = '1'; draw(); };
+      return;
+    }
+    box.className = 'asug';
     box.innerHTML = (title ? `<div class="as-k">${title}</div>` : '') + res.map((r, i) => `<button type="button" class="as-row" data-i="${i}"><span class="av">${esc(initials(r.name || r.e))}</span><span class="as-t"><b>${hl(r.name || r.e, cur)}</b><small>${hl(r.e, r.name ? cur : '')}${meta(r) ? ' · ' + esc(meta(r)) : ''}</small></span></button>`).join('');
     $$('.as-row', box).forEach(b => {
       b.onpointerdown = ev => ev.preventDefault();   // garde le clavier ouvert ; le choix se fait au toucher complet (pas en faisant défiler)
@@ -472,7 +492,7 @@ function addrSuggest(ta, onPick) {
     if (ev.key === 'Backspace' && !typ.value && toks.length) { ev.preventDefault(); toks.pop(); render(); changed(); draw(); }
     if (ev.key === 'Enter') { ev.preventDefault(); if (typ.value.trim() && shown.length) { const r = shown[0]; commit(fmtRecipient(r.name, r.e)); draw(); } else if (typ.value.trim()) commit(typ.value); }
   });
-  typ.addEventListener('focus', () => { wrap.classList.add('on'); draw(); });
+  typ.addEventListener('focus', () => { wrap.classList.add('on'); delete box.dataset.all; draw(); });
   typ.addEventListener('blur', () => setTimeout(() => {
     if (document.activeElement === typ) return;
     wrap.classList.remove('on');
