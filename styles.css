@@ -1054,8 +1054,10 @@ body.hd-min .sticky-head .home-seg{display:none}
 
 .asug.asug-pills{flex-wrap:wrap;row-gap:8px}
 
-/* 4.37.8 : suggestions à l'intérieur de la ligne À / Copie / Copie cachée */
-.compose .row.has-sug{flex-wrap:wrap}
-.compose .row.has-sug > .asug{flex:0 0 100%;max-width:100%;box-sizing:border-box}
-.compose .row.has-sug > .asug.asug-pills{padding:0 0 10px calc(3.6rem + 10px)}
-.compose .row.has-sug > .asug:not(.asug-pills){margin:0 0 10px}
+/* 4.37.9 : Copie / Copie cachée, un accordéon qui se voit */
+.c-ccsum .cc-plus{width:26px;height:26px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--accent-fill) 18%,transparent);color:var(--accent);font-weight:800;font-size:1.05rem;line-height:1}
+.c-ccsum .k.cc-add{color:var(--text);font-size:.9rem}
+.c-ccsum .cc-tog{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--accent);font-size:.8rem;font-weight:600;flex:none}
+.c-ccsum .cc-ring{width:28px;height:28px;border-radius:50%;border:1px solid var(--line2);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.c-ccsum .cc-ring .chev{margin:0 0 4px 0;width:8px;height:8px;border-color:var(--accent)}
+.c-ccsum .cc-ring .chev.up{margin:4px 0 0 0}

@@ -42,6 +42,7 @@
 ## Dernières versions
 
 
+- **4.37.9** : 4.37.8 annulée à la demande de Samuel (suggestions de nouveau sous la ligne du champ). Ligne « Copie, copie cachée » montrée comme un accordéon : « + Ajouter Copie / Cachée » et « Ouvrir / Masquer » avec la flèche dans un rond.
 - **4.37.8** : suggestions (récents, recherche) placées à l'intérieur de la ligne de leur champ (À, Copie, Copie cachée), au-dessus du trait : Samuel croyait que les suggestions de Copie appartenaient à Copie cachée.
 - **4.37.7** (relais modifié) : « Récents » = seulement les personnes à qui Samuel a écrit, triées par date de son dernier envoi (plus de correspondants fréquents pour compléter). Relais : date du dernier envoi `ls` par adresse (carnet v3, refait une fois), `/contacts/top` renvoie `lastSent` + les 40 derniers destinataires ; appli : `p.ls`/`p.lsE`, `recentPeople` réécrit.
 - **4.37.6** : récents sur deux lignes de pastilles (demande de Samuel) ; « + N » réparé sur iPhone (le toucher faisait perdre la main au champ et refermait la liste : `keepT`/`held()`) ; même prénom deux fois : domaine ajouté (« Françoise · free »).

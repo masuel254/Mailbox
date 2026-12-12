@@ -31,8 +31,6 @@ async def main():
         await pg.evaluate("$('#c-ccsum') && $('#c-ccsum').click()"); await pg.wait_for_timeout(300)
         if await pg.locator('#c-cc-in').count():
             await pg.focus('#c-cc-in'); await pg.wait_for_timeout(500); await pg.screenshot(path='/tmp/cc.png')
-            pos = await pg.evaluate("(()=>{const r=e=>document.querySelector(e).getBoundingClientRect().top; return [r('#row-cc'), r('#row-cc .asug'), r('#row-bcc')]})()")
-            check(pos[0] < pos[1] < pos[2], 'suggestions de Copie dans la ligne Copie, avant Copie cachée ' + str([round(x) for x in pos]))
             await pg.focus('#c-to-in'); await pg.wait_for_timeout(300)
         await pg.evaluate("localStorage.setItem('ml.recentTo', JSON.stringify([{e:'remi@ex.fr',name:'Rémi Lefebvre',at:Date.now()},{e:'f.m@free.fr',name:'Françoise Morieux',at:Date.now()-1},{e:'f.m@ch-calais.fr',name:'Françoise Morieux',at:Date.now()-2},{e:'abel@ex.fr',name:'Abel Morieux',at:Date.now()-3},{e:'alexis@ex.fr',name:'Alexis Papaïs',at:Date.now()-4}]))")
         await pg.evaluate("$('#c-to-in').blur()"); await pg.focus('#c-to-in'); await pg.wait_for_timeout(500)

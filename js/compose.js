@@ -212,8 +212,9 @@ function renderCompose(params) {
     const ini = sel => splitAddrs($(sel).value).map(parseAddr).filter(a => a.email).map(a => `<span class="av" title="${esc(a.name || a.email)}">${esc(initials(a.name && a.name !== a.email ? a.name : a.email.split('@')[0]))}</span>`);
     const c = ini('#c-cc'), b = ini('#c-bcc'), open = $('#c-ccbox').classList.contains('op');
     const grp = l => `<span class="avs">${l.slice(0, 4).join('')}${l.length > 4 ? `<span class="av more">+${l.length - 4}</span>` : ''}</span>`;
-    const html = (c.length || b.length ? `${c.length ? `<span class="k">Copie</span>${grp(c)}` : ''}${b.length ? `<span class="k">Cachée</span>${grp(b)}<span class="eye" aria-label="copie cachée">${ICON_EYE_OFF}</span>` : ''}` : '<span class="k">Copie, copie cachée</span>')
-      + `<span class="chev ${open ? 'up' : ''}" aria-hidden="true"></span>`;
+    const html = (c.length || b.length ? `${c.length ? `<span class="k">Copie</span>${grp(c)}` : ''}${b.length ? `<span class="k">Cachée</span>${grp(b)}<span class="eye" aria-label="copie cachée">${ICON_EYE_OFF}</span>` : ''}` : (open ? '<span class="k">Copie, copie cachée</span>' : '<span class="cc-plus" aria-hidden="true">+</span><span class="k cc-add">Ajouter Copie / Cachée</span>'))
+      // accordéon bien visible (4.37.9) : « Ouvrir / Masquer » + flèche dans un rond
+      + `<span class="cc-tog">${open ? 'Masquer' : 'Ouvrir'}<span class="cc-ring" aria-hidden="true"><span class="chev ${open ? 'up' : ''}"></span></span></span>`;
     if ($('#c-ccsum').innerHTML !== html) $('#c-ccsum').innerHTML = html;
     $('#c-ccsum').setAttribute('aria-expanded', open);
   };
@@ -390,8 +391,7 @@ function addrSuggest(ta, onPick) {
   const lab = row.querySelector('label[for="' + ta.id + '"]'); if (lab) lab.setAttribute('for', typ.id);
   ta.dataset.chips = '1'; ta.style.display = 'none'; ta.before(wrap); wrap.appendChild(typ);
   const box = document.createElement('div'); box.className = 'asug'; box.hidden = true;
-  // suggestions dans la ligne du champ (au-dessus de son trait) : on voit à quel champ elles appartiennent
-  row.classList.add('has-sug'); row.appendChild(box);
+  row.after(box);
   // iPhone : toucher la liste fait perdre la main au champ ; on garde la liste ouverte pendant ce toucher
   let keepT = 0; const keep = () => { keepT = Date.now(); };
   box.addEventListener('pointerdown', keep, true); box.addEventListener('touchstart', keep, { capture: true, passive: true }); box.addEventListener('mousedown', keep, true);
