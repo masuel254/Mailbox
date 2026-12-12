@@ -390,7 +390,8 @@ function addrSuggest(ta, onPick) {
   const lab = row.querySelector('label[for="' + ta.id + '"]'); if (lab) lab.setAttribute('for', typ.id);
   ta.dataset.chips = '1'; ta.style.display = 'none'; ta.before(wrap); wrap.appendChild(typ);
   const box = document.createElement('div'); box.className = 'asug'; box.hidden = true;
-  row.after(box);
+  // suggestions dans la ligne du champ (au-dessus de son trait) : on voit à quel champ elles appartiennent
+  row.classList.add('has-sug'); row.appendChild(box);
   // iPhone : toucher la liste fait perdre la main au champ ; on garde la liste ouverte pendant ce toucher
   let keepT = 0; const keep = () => { keepT = Date.now(); };
   box.addEventListener('pointerdown', keep, true); box.addEventListener('touchstart', keep, { capture: true, passive: true }); box.addEventListener('mousedown', keep, true);

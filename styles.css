@@ -1053,3 +1053,9 @@ body.hd-min .sticky-head .home-seg{display:none}
 .rp-more{padding:0 12px;color:var(--accent);font-weight:700}
 
 .asug.asug-pills{flex-wrap:wrap;row-gap:8px}
+
+/* 4.37.8 : suggestions à l'intérieur de la ligne À / Copie / Copie cachée */
+.compose .row.has-sug{flex-wrap:wrap}
+.compose .row.has-sug > .asug{flex:0 0 100%;max-width:100%;box-sizing:border-box}
+.compose .row.has-sug > .asug.asug-pills{padding:0 0 10px calc(3.6rem + 10px)}
+.compose .row.has-sug > .asug:not(.asug-pills){margin:0 0 10px}
