@@ -391,6 +391,10 @@ function addrSuggest(ta, onPick) {
   ta.dataset.chips = '1'; ta.style.display = 'none'; ta.before(wrap); wrap.appendChild(typ);
   const box = document.createElement('div'); box.className = 'asug'; box.hidden = true;
   row.after(box);
+  // iPhone : toucher la liste fait perdre la main au champ ; on garde la liste ouverte pendant ce toucher
+  let keepT = 0; const keep = () => { keepT = Date.now(); };
+  box.addEventListener('pointerdown', keep, true); box.addEventListener('touchstart', keep, { capture: true, passive: true }); box.addEventListener('mousedown', keep, true);
+  const held = () => Date.now() - keepT < 900;
   const proto = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
   let toks = splitAddrs(proto.get.call(ta) || '').map(x => x.trim()).filter(Boolean);
   const changed = () => { ta.dispatchEvent(new Event('input')); if (onPick) onPick(); };
@@ -439,7 +443,7 @@ function addrSuggest(ta, onPick) {
     const cur = nz(typ.value.trim());
     const got = new Set(toks.map(t => (parseAddr(t).email || '').toLowerCase()));
     const focused = document.activeElement === typ;
-    if (!focused && !cur) { box.hidden = true; return; }
+    if (!focused && !cur && !box.dataset.all && !held()) { box.hidden = true; return; }
     const pl = await pool(), byE = new Map(); pl.forEach(p => (p.emails || []).forEach(e => byE.set(e, p)));
     let res = [], title = '';
     if (!cur) {
@@ -460,27 +464,31 @@ function addrSuggest(ta, onPick) {
     // champ vide (choix A, 4.37.5) : une seule ligne de pastilles « Récents », « + N » déplie la liste complète
     if (title && !box.dataset.all) {
       box.className = 'asug asug-pills';
-      box.innerHTML = res.map((r, i) => `<button type="button" class="rp" data-i="${i}" title="${esc(r.e)}"><span class="av">${esc(initials(r.name || r.e))}</span>${esc(firstName(r.name || r.e))}</button>`).join('') + '<button type="button" class="rp rp-more" hidden></button>';
+      // même prénom deux fois (deux adresses d'une personne) : on ajoute le début du domaine, ex. « Françoise · free »
+      const fn = r => firstName(r.name || r.e), cnt = {}; res.forEach(r => { cnt[fn(r)] = (cnt[fn(r)] || 0) + 1; });
+      const lab = r => fn(r) + (cnt[fn(r)] > 1 ? ' · ' + ((r.e.split('@')[1] || '').split('.')[0]) : '');
+      box.innerHTML = res.map((r, i) => `<button type="button" class="rp" data-i="${i}" title="${esc(r.e)}"><span class="av">${esc(initials(r.name || r.e))}</span>${esc(lab(r))}</button>`).join('') + '<button type="button" class="rp rp-more" hidden></button>';
       const pills = $$('.rp:not(.rp-more)', box), more = $('.rp-more', box);
       // on retire les dernières pastilles jusqu'à ce que tout (avec « + N ») tienne sur la ligne
       const fit = () => {
         pills.forEach(p => { p.hidden = false; }); more.hidden = true;
         let n = pills.length;
-        const over = () => box.scrollWidth > box.clientWidth + 1;
+        // deux lignes de pastilles au maximum (demande de Samuel)
+        const over = () => new Set([...pills, more].filter(p => !p.hidden).map(p => p.offsetTop)).size > 2;
         while (n > 1 && over()) { pills[--n].hidden = true; more.hidden = false; more.textContent = '+ ' + (pills.length - n); }
         while (n > 1 && over()) { pills[--n].hidden = true; more.textContent = '+ ' + (pills.length - n); }
       };
       fit(); requestAnimationFrame(fit); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
       pills.forEach(b => { b.onpointerdown = ev => ev.preventDefault(); b.onclick = () => { const r = shown[+b.dataset.i]; if (!r) return; commit(fmtRecipient(r.name, r.e)); typ.focus(); draw(); }; });
       more.onpointerdown = ev => ev.preventDefault();
-      more.onclick = () => { box.dataset.all = '1'; draw(); };
+      more.onclick = () => { keep(); box.dataset.all = '1'; typ.focus(); draw(); };
       return;
     }
     box.className = 'asug';
     box.innerHTML = (title ? `<div class="as-k">${title}</div>` : '') + res.map((r, i) => `<button type="button" class="as-row" data-i="${i}"><span class="av">${esc(initials(r.name || r.e))}</span><span class="as-t"><b>${hl(r.name || r.e, cur)}</b><small>${hl(r.e, r.name ? cur : '')}${meta(r) ? ' · ' + esc(meta(r)) : ''}</small></span></button>`).join('');
     $$('.as-row', box).forEach(b => {
       b.onpointerdown = ev => ev.preventDefault();   // garde le clavier ouvert ; le choix se fait au toucher complet (pas en faisant défiler)
-      b.onclick = () => { const r = shown[+b.dataset.i]; if (!r) return; commit(fmtRecipient(r.name, r.e)); typ.focus(); draw(); };
+      b.onclick = () => { const r = shown[+b.dataset.i]; if (!r) return; delete box.dataset.all; commit(fmtRecipient(r.name, r.e)); typ.focus(); draw(); };
     });
   };
   typ.addEventListener('input', () => {
@@ -492,9 +500,10 @@ function addrSuggest(ta, onPick) {
     if (ev.key === 'Backspace' && !typ.value && toks.length) { ev.preventDefault(); toks.pop(); render(); changed(); draw(); }
     if (ev.key === 'Enter') { ev.preventDefault(); if (typ.value.trim() && shown.length) { const r = shown[0]; commit(fmtRecipient(r.name, r.e)); draw(); } else if (typ.value.trim()) commit(typ.value); }
   });
-  typ.addEventListener('focus', () => { wrap.classList.add('on'); delete box.dataset.all; draw(); });
+  typ.addEventListener('focus', () => { wrap.classList.add('on'); if (!held()) delete box.dataset.all; draw(); });
+  document.addEventListener('pointerdown', e => { if (box.dataset.all && !box.contains(e.target) && !wrap.contains(e.target)) { delete box.dataset.all; if (document.activeElement !== typ) box.hidden = true; } }, true);
   typ.addEventListener('blur', () => setTimeout(() => {
-    if (document.activeElement === typ) return;
+    if (document.activeElement === typ || held()) return;
     wrap.classList.remove('on');
     if (okMail(parseAddr(typ.value.trim()).email)) commit(typ.value);
     box.hidden = true; ta.dispatchEvent(new Event('blur'));

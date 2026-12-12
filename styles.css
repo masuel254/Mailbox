@@ -1051,3 +1051,5 @@ body.hd-min .sticky-head .home-seg{display:none}
 .rp{flex:none;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px 0 4px;border-radius:17px;border:1px solid var(--line2);background:var(--surface);color:var(--text);font:inherit;font-size:.88rem;white-space:nowrap;cursor:pointer}
 .rp .av{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:.64rem;font-weight:700;background:color-mix(in srgb,var(--accent-fill) 22%,transparent);color:var(--accent)}
 .rp-more{padding:0 12px;color:var(--accent);font-weight:700}
+
+.asug.asug-pills{flex-wrap:wrap;row-gap:8px}
