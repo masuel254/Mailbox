@@ -2,7 +2,7 @@
    Le code est découpé par domaine ; les fichiers sont chargés dans l'ordre de index.html et partagent la même portée. */
 'use strict';
 
-const APP_VERSION = '4.37.1';
+const APP_VERSION = '4.37.2';
 const RELAY_LATEST = '4.37.0';
 const APP_DATE = '12/12/2026';
 

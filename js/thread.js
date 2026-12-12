@@ -359,20 +359,21 @@ function renderBody(m, container, pre) {
   tools.className = 'msg-tools';
   const draw = () => {
     const plainMode = acc.html == null || textOnly;
-    const html = !plainMode ? cleanHtml(readable ? markHidden(acc.html) : acc.html, readable, showImages) : textToHtml(acc.text && acc.text.trim() ? acc.text : htmlText(acc.html || ''));
+    // images collées dans le mail (cid:) : pas de src tant qu'on ne les a pas récupérées, sinon le navigateur les croit cassées
+    const html = (!plainMode ? cleanHtml(readable ? markHidden(acc.html) : acc.html, readable, showImages) : textToHtml(acc.text && acc.text.trim() ? acc.text : htmlText(acc.html || ''))).replace(/(<img\b[^>]*?)\ssrc=(["'])cid:/gi, '$1 data-cid=$2');
     const orig = !readable && !plainMode;
     shadow.innerHTML = `<style>${bodyCss(readable && !plainMode, plainMode, orig && isDarkUi())}@media print{.mail,.mail img,.mail video,.mail [style*="background-image"]{filter:none!important}.mail{background:#fff!important}.fit{zoom:1!important}}</style><div class="mail"><div class="fit">${html}</div></div>`;
     if (orig) fitWidth(shadow);
-    shadow.querySelectorAll('img[src^="cid:"]').forEach(img => {
-      const cid = decodeURIComponent(img.getAttribute('src').slice(4)).replace(/[<>\s]/g, '').toLowerCase();
-      const a = acc.att.find(x => x.cid && x.cid.toLowerCase() === cid);
-      if (a) fetcher(a).then(b64 => { img.src = 'data:' + a.mime + ';base64,' + b64; }).catch(() => {});
+    const altOf = img => { const t = (img.getAttribute('alt') || '').trim(); if (t && t !== '[image]' && !/^une image contenant|^an image containing|description g[ée]n[ée]r[ée]e automatiquement/i.test(t)) { const s = document.createElement('span'); s.className = 'img-alt'; s.textContent = t; img.replaceWith(s); } else img.remove(); };
+    shadow.querySelectorAll('img[data-cid]').forEach(img => {
+      let cid = img.getAttribute('data-cid'); try { cid = decodeURIComponent(cid); } catch (e) {}
+      cid = cid.replace(/[<>\s]/g, '').toLowerCase();
+      const a = acc.att.find(x => x.cid && (x.cid.toLowerCase() === cid || x.cid.toLowerCase().split('@')[0] === cid.split('@')[0]));
+      if (!a) { altOf(img); return; }
+      fetcher(a).then(b64 => { img.addEventListener('error', () => altOf(img), { once: true }); img.src = 'data:' + (a.mime || 'image/png') + ';base64,' + b64; }).catch(() => altOf(img));
     });
     // image qui ne se charge pas : on affiche son texte (ex. « Alamo ») plutôt qu'un trou
-    shadow.querySelectorAll('img').forEach(img => img.addEventListener('error', () => {
-      const t = (img.getAttribute('alt') || '').trim();
-      if (t && t !== '[image]') { const s = document.createElement('span'); s.className = 'img-alt'; s.textContent = t; img.replaceWith(s); } else img.remove();
-    }, { once: true }));
+    shadow.querySelectorAll('img:not([data-cid])').forEach(img => img.addEventListener('error', () => altOf(img), { once: true }));
     tools.innerHTML = (acc.html != null && !textOnly ? `<button data-t="mode">${readable ? 'Mise en forme d’origine' : 'Mode lisible'}</button>` : '') +
       (acc.html != null ? `<button data-t="text">${textOnly ? 'Version mise en page' : 'Texte seul'}</button>` : '') +
       (!showImages && shadow.querySelector('img[data-src]') ? '<button data-t="img">Afficher les images</button>' : '');

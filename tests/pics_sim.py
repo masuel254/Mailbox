@@ -9,6 +9,7 @@ def check(c, w):
     if not c: fails.append(w)
 r = urllib.request.Request('http://localhost:8899/free/list?folder=Maison', headers={'Authorization': 'Bearer s'})
 items = json.loads(urllib.request.urlopen(r, timeout=30).read())['items']
+items2 = items
 uid = [x for x in items if x['subject'] == 'Photos chantier'][0]['uid']
 async def ui():
     async with async_playwright() as p:
@@ -20,6 +21,11 @@ async def ui():
         check(await pg.locator('.msg-pic img').count() == 1, 'photo affichée en grand sous le message')
         w = await pg.evaluate("(document.querySelector('.msg-pic img')||{}).naturalWidth || 0")
         check(w == 40, 'image réellement chargée (' + str(w) + ' px)')
+        uid2 = [x for x in items2 if x['subject'] == 'Signature Outlook'][0]['uid']
+        await pg.goto(ns['APP'] + '#/free/Maison/' + str(uid2)); await pg.wait_for_timeout(3500)
+        info = await pg.evaluate("(()=>{const h=[...document.querySelectorAll('#view *')].map(e=>e.shadowRoot).filter(Boolean)[0]; if(!h) return null; const i=h.querySelector('img'); return {src:i?i.getAttribute('src').slice(0,15):'', w:i?i.naturalWidth:0, alt:!!h.querySelector('.img-alt')}})()")
+        check(info and info['src'].startswith('data:image') and info['w'] == 60 and not info['alt'], 'logo de signature Outlook (cid) affiché, pas sa description ' + str(info))
+        await pg.screenshot(path='/tmp/sig.png')
         check(not errs, 'aucune erreur JavaScript ' + (errs[0] if errs else ''))
         h = await pg.evaluate("cleanHtml('<p>x</p><img src=\"http://ex.com/logo.png\" alt=\"Alamo\">', true, true)")
         check('https://ex.com/logo.png' in h, 'image en http passée en https')
