@@ -35,7 +35,7 @@ async def main():
         # Nouveau mail : brouillon mis au propre, objet proposé, signature gardée
         await pg.goto('http://localhost:8765/#/compose?mode=new&t=1'); await pg.wait_for_timeout(1200)
         check(await pg.locator('#c-ai').count() == 1, 'bouton ✨ dans Nouveau message')
-        await pg.fill('#c-to', 'jardin@ex.fr')
+        await pg.fill('#c-to-in', 'jardin@ex.fr')
         await pg.evaluate("const t=$('#c-body'); t.value='slt je veux un devis pr couper les arbres\\n\\n'+t.value; t.dispatchEvent(new Event('input'))")
         await pg.click('#c-ai'); await pg.wait_for_timeout(400)
         check((await pg.text_content('#ai-go')) == 'Mettre au propre mon texte', 'bouton « Mettre au propre » quand j’ai écrit')

@@ -196,6 +196,7 @@ function renderCompose(params) {
   ccSum();
   // Plusieurs destinataires : un par ligne, tous visibles
   $$('.c-addr').forEach(el => {
+    if (el.dataset.chips) return;  // champs à pastilles (4.34) : mise en forme gérée par addrSuggest
     const fit = () => { el.style.height = 'auto'; el.style.height = Math.max(50, el.scrollHeight) + 'px'; };
     const fmt = () => {
       const v = el.value, end = el.selectionStart >= v.length - 1, parts = splitAddrs(v);
@@ -348,54 +349,111 @@ function renderCompose(params) {
   };
 }
 
-/* Destinataires suggérés : contacts Google + correspondants fréquents, dès les premières lettres */
-function addrSuggest(input, onPick) {
-  if (!input) return;
-  const box = document.createElement('div'); box.className = 'sugg'; box.hidden = true;
-  input.closest('.row').after(box);
+/* Destinataires (choix A, 4.34) : pastilles dans le champ + liste sous le champ, comme Gmail.
+   Le textarea d'origine (#c-to…) reste la valeur de référence, mais caché : sa propriété value lit/écrit les pastilles,
+   si bien que le reste de l'écran (brouillon, envoi, carnet) n'a rien à changer. */
+function addrSuggest(ta, onPick) {
+  if (!ta) return;
+  const row = ta.closest('.row');
+  const wrap = document.createElement('div'); wrap.className = 'addr';
+  const typ = document.createElement('input');
+  typ.type = 'email'; typ.className = 'addr-in'; typ.id = ta.id + '-in';
+  ['autocomplete', 'autocapitalize', 'spellcheck', 'autocorrect'].forEach((a, k) => typ.setAttribute(a, ['off', 'off', 'false', 'off'][k]));
+  typ.setAttribute('enterkeyhint', 'next');
+  const lab = row.querySelector('label[for="' + ta.id + '"]'); if (lab) lab.setAttribute('for', typ.id);
+  ta.dataset.chips = '1'; ta.style.display = 'none'; ta.before(wrap); wrap.appendChild(typ);
+  const box = document.createElement('div'); box.className = 'asug'; box.hidden = true;
+  row.after(box);
+  const proto = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+  let toks = splitAddrs(proto.get.call(ta) || '').map(x => x.trim()).filter(Boolean);
+  const changed = () => { ta.dispatchEvent(new Event('input')); if (onPick) onPick(); };
+  Object.defineProperty(ta, 'value', {
+    configurable: true,
+    get() { const p = typ.value.trim(); return toks.concat(p ? [p] : []).join(', '); },
+    set(v) { toks = splitAddrs(String(v || '')).map(x => x.trim()).filter(Boolean); typ.value = ''; render(); }
+  });
+  ta.focus = () => typ.focus();
+  const okMail = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e || '');
+  function render() {
+    wrap.querySelectorAll('.achip').forEach(c => c.remove());
+    toks.forEach((t, k) => {
+      const a = parseAddr(t), nm = a.name && a.name !== a.email ? a.name : '';
+      const c = document.createElement('button'); c.type = 'button'; c.className = 'achip' + (okMail(a.email) ? '' : ' bad');
+      c.title = a.email || t;
+      c.innerHTML = `<span class="av">${esc(initials(nm || a.email || t))}</span><span class="nm">${esc(nm ? firstName(nm) + (nm.split(/\s+/).length > 1 ? ' ' + nm.split(/\s+/).slice(-1)[0][0] + '.' : '') : (a.email || t))}</span><span class="x" aria-hidden="true">✕</span>`;
+      c.setAttribute('aria-label', 'Retirer ' + (nm || a.email || t));
+      c.onclick = () => { toks.splice(k, 1); render(); changed(); typ.focus(); };
+      typ.before(c);
+    });
+    typ.placeholder = toks.length ? '' : (ta.id === 'c-to' ? 'Nom ou adresse' : '');
+  }
+  const commit = txt => {
+    const parts = splitAddrs(txt || '').map(x => x.trim()).filter(Boolean); if (!parts.length) return false;
+    const have = new Set(toks.map(t => (parseAddr(t).email || t).toLowerCase()));
+    parts.forEach(p => { const e = (parseAddr(p).email || p).toLowerCase(); if (!have.has(e)) { toks.push(p); have.add(e); } });
+    typ.value = ''; render(); changed(); return true;
+  };
   let list = null;
   const pool = async () => { if (list) return list; const c = LS.get('gcontacts', null); list = c ? c.list : []; if (!list.length) { try { list = await loadContacts(); } catch (e) { list = []; } } else if (Date.now() - (c.at || 0) > 6 * 3600e3) loadContacts(true).then(l => { list = l; }).catch(() => {}); return list; };
-  // Carnet complet du relais (tous tes échanges Gmail et Free), interrogé pendant que tu tapes
+  // Carnet complet du relais (tous tes échanges Gmail et Free), interrogé pendant que tu tapes ; un résultat vide n'est pas gardé (carnet en cours de lecture)
   const remote = new Map(); let rT = null;
-  const ask = cur => { if (!relayOn() || remote.has(cur)) return; clearTimeout(rT); rT = setTimeout(async () => { try { const r = await rapi('/contacts/suggest?q=' + encodeURIComponent(cur)); remote.set(cur, r.items || []); if (nz(input.value.split(/[,;]/).pop().trim()) === cur) draw(); } catch (e) { remote.set(cur, []); } }, 200); };
-  const nz = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const draw = async () => {
-    const parts = input.value.split(/[,;]/), cur = nz(parts[parts.length - 1].trim());
-    const got = new Set(parts.slice(0, -1).map(x => (parseAddr(x).email || '').toLowerCase()));
-    const res = [];
-    // Champ vide : les personnes à qui tu as écrit récemment, toujours visibles sous « À », à toucher directement
-    if (!cur) {
-      const fav = recentPeople(await pool(), got, 10);
-      box.hidden = !fav.length || (input.id !== 'c-to' && document.activeElement !== input) || (input.id === 'c-to' && got.size > 0 && document.activeElement !== input);
-      box.className = 'sugg sugg-fav';
-      box.innerHTML = '<span class="sugg-k">Récents</span>' + fav.map((r, i) => `<button type="button" data-i="${i}"><span class="av">${esc(initials(r.name || r.e))}</span><b>${esc(firstName(r.name || r.e))}</b></button>`).join('');
-      bindPick(fav.map(r => ({ p: { name: r.name }, e: r.e })));
-      return;
-    }
-    box.className = 'sugg';
-    (await pool()).forEach(p => p.emails.forEach(e => { if (got.has(e)) return; const n = nz(p.name), em = nz(e); const sc = n.startsWith(cur) || em.startsWith(cur) ? 3 : n.split(/\s+/).some(w => w.startsWith(cur)) ? 2 : n.includes(cur) || em.includes(cur) ? 1 : 0; if (sc) res.push({ p, e, sc: sc * 1000 + (p.sent || 0) * 5 + (p.count || 0) + ((p.last || 0) > Date.now() - 90 * 864e5 ? 50 : 0) }); }));
-    // ce que tu as envoyé depuis MailBox récemment
-    LS.get('recentTo', []).forEach(r => { if (got.has(r.e) || res.some(x => x.e === r.e)) return; const n = nz(r.name), em = nz(r.e); const sc = n.startsWith(cur) || em.startsWith(cur) ? 3 : n.split(/\s+/).some(w => w.startsWith(cur)) ? 2 : 0; if (sc) res.push({ p: { name: r.name || r.e }, e: r.e, sc: sc * 1000 + 300 }); });
-    // carnet complet du relais
-    const rem = remote.get(cur); if (!rem) ask(cur);
-    (rem || []).forEach(r => { if (got.has(r.email) || isMe(r.email)) return; const ex = res.find(x => x.e === r.email); const sc = r.sc + 100; if (ex) { ex.sc = Math.max(ex.sc, sc); if (!ex.p.name || ex.p.name === ex.e) ex.p = { name: r.name || ex.p.name }; } else res.push({ p: { name: r.name || r.email }, e: r.email, sc }); });
-    res.sort((a, b) => b.sc - a.sc);
-    const top = res.slice(0, 6);
-    box.hidden = !top.length;
-    box.innerHTML = top.map((r, i) => `<button type="button" data-i="${i}"><b>${esc(r.p.name && r.p.name !== r.e ? r.p.name : r.e)}</b><small>${esc(r.e)}</small></button>`).join('');
-    bindPick(top);
-    function bindPick(arr) {
-      $$('[data-i]', box).forEach(b => b.onmousedown = b.ontouchstart = ev => {
-        ev.preventDefault(); const r = arr[+b.dataset.i];
-        parts[parts.length - 1] = fmtRecipient(r.p.name, r.e);
-        input.value = parts.map(x => x.trim()).filter(Boolean).join(', ') + ', '; input.focus(); if (onPick) onPick(); draw();
-      });
-    }
+  const ask = cur => { if (!relayOn() || remote.has(cur)) return; clearTimeout(rT); rT = setTimeout(async () => { try { const r = await rapi('/contacts/suggest?q=' + encodeURIComponent(cur)); if ((r.items || []).length) remote.set(cur, r.items); if (nz(typ.value.trim()) === cur) draw(); } catch (e) {} }, 180); };
+  const nz = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const rel = t => { if (!t) return ''; const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? 'aujourd’hui' : d === 1 ? 'hier' : d === 2 ? 'avant-hier' : d < 31 ? 'il y a ' + d + ' j' : d < 365 ? 'il y a ' + Math.round(d / 30) + ' mois' : 'il y a plus d’un an'; };
+  const meta = r => [r.sent ? r.sent + ' envoyé' + (r.sent > 1 ? 's' : '') : r.count ? r.count + ' reçu' + (r.count > 1 ? 's' : '') : '', rel(r.last)].filter(Boolean).join(' · ');
+  const hl = (txt, cur) => {
+    const t = String(txt || ''); if (!cur) return esc(t);
+    const n = nz(t); let i = n.startsWith(cur) ? 0 : n.search(new RegExp('[^a-z0-9]' + cur.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))) ; if (i > 0) i++;
+    if (i < 0 || n.length !== t.length) return esc(t);
+    return esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + cur.length)) + '</mark>' + esc(t.slice(i + cur.length));
   };
-  input.addEventListener('input', draw);
-  input.addEventListener('focus', draw);
-  if (input.id === 'c-to') draw();
-  input.addEventListener('blur', () => setTimeout(() => { if (input.id === 'c-to' && !input.value.trim()) draw(); else box.hidden = true; }, 200));
+  let shown = [];
+  const draw = async () => {
+    const cur = nz(typ.value.trim());
+    const got = new Set(toks.map(t => (parseAddr(t).email || '').toLowerCase()));
+    const focused = document.activeElement === typ;
+    if (!focused && !cur) { box.hidden = true; return; }
+    const pl = await pool(), byE = new Map(); pl.forEach(p => (p.emails || []).forEach(e => byE.set(e, p)));
+    let res = [], title = '';
+    if (!cur) {
+      title = 'Récents';
+      res = recentPeople(pl, got, 5).map(r => { const p = byE.get(r.e) || {}, l = LS.get('recentTo', []).find(x => x.e === r.e); return { name: r.name, e: r.e, sent: p.sent, count: p.count, last: Math.max(p.last || 0, (l && l.at) || 0) }; });
+    } else {
+      const add = (name, e, sc, m) => { e = String(e || '').toLowerCase(); if (!e || got.has(e) || isMe(e)) return; const ex = res.find(x => x.e === e); if (ex) { ex.sc = Math.max(ex.sc, sc); if (!ex.name && name) ex.name = name; ['sent', 'count', 'last'].forEach(k => { if ((m[k] || 0) > (ex[k] || 0)) ex[k] = m[k]; }); } else res.push(Object.assign({ name: name && name !== e ? name : '', e, sc }, m)); };
+      const score = (n, em) => n.startsWith(cur) || em.startsWith(cur) ? 3 : n.split(/[^a-z0-9]+/).some(w => w.startsWith(cur)) || em.split(/[^a-z0-9]+/).some(w => w.startsWith(cur)) ? 2 : cur.length >= 3 && (n.includes(cur) || em.includes(cur)) ? 1 : 0;
+      pl.forEach(p => (p.emails || []).forEach(e => { const sc = score(nz(p.name), nz(e)); if (sc) add(p.name, e, sc * 1000 + (p.sent || 0) * 5 + (p.count || 0) + ((p.last || 0) > Date.now() - 90 * 864e5 ? 50 : 0), { sent: p.sent, count: p.count, last: p.last }); }));
+      LS.get('recentTo', []).forEach(r => { const sc = score(nz(r.name), nz(r.e)); if (sc) add(r.name, r.e, sc * 1000 + 300, { last: r.at }); });
+      const rem = remote.get(cur); if (!rem) ask(cur);
+      (rem || []).forEach(r => add(r.name, r.email, r.sc + 100, { sent: r.sent, count: r.count, last: r.last }));
+      res.sort((a, b) => b.sc - a.sc); res = res.slice(0, 6);
+      if (!res.length && !rem && relayOn()) { box.hidden = false; box.innerHTML = '<div class="as-wait">Recherche dans tous tes échanges…</div>'; shown = []; return; }
+    }
+    shown = res;
+    box.hidden = !res.length;
+    box.innerHTML = (title ? `<div class="as-k">${title}</div>` : '') + res.map((r, i) => `<button type="button" class="as-row" data-i="${i}"><span class="av">${esc(initials(r.name || r.e))}</span><span class="as-t"><b>${hl(r.name || r.e, cur)}</b><small>${hl(r.e, r.name ? cur : '')}${meta(r) ? ' · ' + esc(meta(r)) : ''}</small></span></button>`).join('');
+    $$('.as-row', box).forEach(b => {
+      b.onpointerdown = ev => ev.preventDefault();   // garde le clavier ouvert ; le choix se fait au toucher complet (pas en faisant défiler)
+      b.onclick = () => { const r = shown[+b.dataset.i]; if (!r) return; commit(fmtRecipient(r.name, r.e)); typ.focus(); draw(); };
+    });
+  };
+  typ.addEventListener('input', () => {
+    const v = typ.value;
+    if (/[,;]\s*$/.test(v) || (/\s$/.test(v) && okMail(v.trim()))) commit(v); else changed();
+    draw();
+  });
+  typ.addEventListener('keydown', ev => {
+    if (ev.key === 'Backspace' && !typ.value && toks.length) { ev.preventDefault(); toks.pop(); render(); changed(); draw(); }
+    if (ev.key === 'Enter') { ev.preventDefault(); if (typ.value.trim() && shown.length) { const r = shown[0]; commit(fmtRecipient(r.name, r.e)); draw(); } else if (typ.value.trim()) commit(typ.value); }
+  });
+  typ.addEventListener('focus', () => { wrap.classList.add('on'); draw(); });
+  typ.addEventListener('blur', () => setTimeout(() => {
+    if (document.activeElement === typ) return;
+    wrap.classList.remove('on');
+    if (okMail(parseAddr(typ.value.trim()).email)) commit(typ.value);
+    box.hidden = true; ta.dispatchEvent(new Event('blur'));
+  }, 150));
+  wrap.addEventListener('click', ev => { if (ev.target === wrap) typ.focus(); });
+  render();
 }
 const fmtRecipient = (name, e) => name && name !== e ? '"' + String(name).replace(/"/g, '') + '" <' + e + '>' : e;
 const firstName = n => { n = String(n || ''); return n.includes('@') ? n.split('@')[0] : n.split(/\s+/)[0]; };

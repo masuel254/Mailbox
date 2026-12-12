@@ -1034,7 +1034,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.33.2';
+const RELAY_V = '4.34.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -1146,13 +1146,14 @@ function scheduleBadgeSync() {
 function poll() { if (!pollP) pollP = pollOnce().finally(() => { pollP = null; }); return pollP; }
 /* ---------- Carnet des correspondants (pour « tous les échanges avec … ») ---------- */
 const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-function addContact(raw, ts, sent) {
+function addContact(raw, ts, sent, book) {
   const m = String(raw || '').match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/) || [null, '', raw];
   const email = String(m[2] || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return;
   const me = [S.gmail && S.gmail.email, S.free && S.free.user].filter(Boolean).map(x => x.toLowerCase());
   if (me.includes(email) || /no-?reply|ne-?pas-?repondre|mailer-daemon|notification/i.test(email)) return;
-  const c = S.contacts.list[email] || (S.contacts.list[email] = { n: '', c: 0, t: 0 });
+  const L = (book || S.contacts).list;
+  const c = L[email] || (L[email] = { n: '', c: 0, t: 0 });
   if (m[1] && m[1].trim() && !c.n) c.n = m[1].trim().slice(0, 80);
   c.c++; c.t = Math.max(c.t, ts || 0); if (sent) c.s = (c.s || 0) + 1;
 }
@@ -1161,8 +1162,10 @@ let contactsRetryAt = 0;
 async function buildContacts() {
   // Lecture lourde (jusqu'à 3 000 en-têtes) : jamais pendant une pause Gmail, et pas plus d'un essai par demi-heure après un échec
   if (contactsBusy || gPaused() || Date.now() < contactsRetryAt) return; contactsBusy = true;
-  const old = S.contacts;
-  S.contacts = { list: {}, at: 0, v: 2 };
+  // le nouveau carnet se construit à côté : l'ancien reste utilisable pendant les minutes de lecture (avant, il était vidé)
+  const old = S.contacts, start = Date.now();
+  const nb = { list: {}, at: 0, v: 2 };
+  if (!S.contacts) S.contacts = { list: {}, at: 0, v: 2 };
   try {
     if (S.gmail) {
       for (const [q, hs] of [['in:sent', ['To', 'Cc']], ['-in:sent -category:promotions -category:social', ['From']]]) {
@@ -1171,7 +1174,7 @@ async function buildContacts() {
         for (let i = 0; i < ids.length; i += 4) {
           if (gPaused()) throw new Error('Gmail en pause, carnet repoussé');
           await Promise.all(ids.slice(i, i + 4).map(id => gapi('messages/' + id + '?format=metadata' + hs.map(h => '&metadataHeaders=' + h).join('')).then(m => {
-            (m.payload.headers || []).forEach(h => String(h.value).split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).forEach(a => addContact(a, +m.internalDate, q === 'in:sent')));
+            (m.payload.headers || []).forEach(h => String(h.value).split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).forEach(a => addContact(a, +m.internalDate, q === 'in:sent', nb)));
           }).catch(() => {})));
           await pause(150);
         }
@@ -1185,17 +1188,19 @@ async function buildContacts() {
           const n = client.mailbox.exists || 0; if (!n) continue;
           for await (const m of client.fetch(Math.max(1, n - 1500) + ':*', { envelope: true, internalDate: true })) {
             const e = m.envelope || {}, ts = +new Date(m.internalDate || e.date);
-            (folder === f.sent ? (e.to || []).concat(e.cc || []) : (e.from || [])).forEach(a => addContact((a.name ? '"' + a.name + '" ' : '') + '<' + a.address + '>', ts, folder === f.sent));
+            (folder === f.sent ? (e.to || []).concat(e.cc || []) : (e.from || [])).forEach(a => addContact((a.name ? '"' + a.name + '" ' : '') + '<' + a.address + '>', ts, folder === f.sent, nb));
           }
         } finally { lock.release(); }
       }
     });
-    S.contacts.at = Date.now(); save();
+    // ce qui a été ajouté pendant la lecture (mails envoyés entre-temps) est gardé
+    Object.entries((S.contacts && S.contacts.list) || {}).forEach(([e, c]) => { if (!nb.list[e] && (c.t || 0) >= start) nb.list[e] = c; });
+    nb.at = Date.now(); S.contacts = nb; save();
     log('carnet des correspondants : ' + Object.keys(S.contacts.list).length + ' adresses');
   } catch (e) {
     log('carnet', e.message);
     // échec : on garde l'ancien carnet plutôt qu'un carnet vide, nouvel essai dans 30 min
-    if (old && old.at) S.contacts = old;
+    if (old && old.at && !S.contacts.at) S.contacts = old;
     contactsRetryAt = Date.now() + 30 * 60000;
   }
   finally { contactsBusy = false; }

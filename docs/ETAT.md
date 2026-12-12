@@ -42,6 +42,7 @@
 ## Dernières versions
 
 
+- **4.34.0** (relais modifié) : destinataires façon Gmail (choix A de Samuel) : pastilles dans À / Cc / Cci, liste sous le champ (avatar, nom avec lettres tapées surlignées, adresse, « 5 envoyés · avant-hier »), « Récents » (5) quand le champ vide est touché, choix au toucher complet (plus d'ajout en faisant défiler). Le textarea d'origine reste caché et sa propriété `value` lit/écrit les pastilles (`addrSuggest`). Relais : le carnet se reconstruit à côté au lieu d'être vidé pendant plusieurs minutes (cause de « rem » qui ne trouvait rien). Tests : lire `$('#c-to').value` par `pg.evaluate` (Playwright ne voit pas la propriété redéfinie).
 - **4.33.4** : bandeau « n brouillons en cours » dans Écrire : bouton Supprimer (ou Tout supprimer) à côté de Voir, avec confirmation.
 - **4.33.3** : barre du bas disparue après retour d'un mail ouvert par notification : page restée zoomée (la barre est masquée exprès quand c'est zoomé). `maximum-scale=1` dans le viewport (plus de zoom auto en touchant un champ) et dézoom forcé au changement d'écran. À confirmer sur iPhone.
 - **4.33.2** (relais modifié) : fichier partagé → notification MailBox « Fichier reçu » ; la toucher ouvre `#/shared` (`openSharedCompose`), nouveau mail avec le fichier joint. Raccourci de Samuel créé et testé (Recevoir depuis Feuille partagée → Obtenir le contenu de l'URL POST Formulaire `file` = Entrée de raccourci, en-tête Authorization). Un raccourci ne peut pas ouvrir une appli web, d'où la notification.

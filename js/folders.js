@@ -128,7 +128,7 @@ const GUIDE = [
   ['📁', 'Dossiers', `
     <p>En haut, quatre tuiles : <b>Tâches</b>, <b>En attente</b>, <b>Suivis</b>, <b>Programmés</b>. Puis tes dossiers Gmail et Free (dépliés ; touche le titre pour replier). En bas, <b>Entretien</b> : Brouillons, Ménage IA, Bloqués, Indésirables, Corbeille. La flèche jaune déplie les sous-dossiers. Le chiffre est le nombre de non lus.</p>
     <p><b>Brouillons</b> : tout mail commencé et pas envoyé s'y range tout seul (gardé 30 jours sur l'iPhone). Le chiffre sur <b>Écrire</b> indique combien il y en a ; touche un brouillon pour le reprendre là où tu l'avais laissé.</p>
-    <p><b>Destinataires récents</b> : en écrivant un mail, les personnes à qui tu as écrit dernièrement s'affichent sous « À ». Un toucher suffit.</p>
+    <p><b>Destinataires</b> : touche « À » pour voir tes 5 contacts récents ; tape quelques lettres (« rem ») pour chercher dans tous tes échanges Gmail et Free. Chaque personne choisie devient une pastille ; touche une pastille pour la retirer.</p>
     <p><b>Envoyer un fichier avec MailBox</b> : depuis Fichiers, Photos ou une autre app, <b>Partager › Envoyer avec MailBox</b> (raccourci à créer une fois, voir Réglages). En ouvrant MailBox, le fichier est proposé en pièce jointe d'un nouveau mail.</p>
     <p><b>☆</b> épingle un dossier dans les Favoris, en haut. <b>Chercher un dossier</b> filtre par nom.</p>
     <p><b>＋</b> crée un dossier (Gmail ou Free, au premier niveau ou dans un autre).</p>
