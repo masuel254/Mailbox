@@ -586,3 +586,14 @@ async function checkSharedFiles() {
 }
 setTimeout(checkSharedFiles, 1500);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(checkSharedFiles, 800); });
+
+/* Notification « Fichier reçu » touchée : nouveau mail tout de suite, avec les fichiers en attente */
+async function openSharedCompose() {
+  $('#view').innerHTML = '<div class="loading">Préparation du mail…</div>';
+  let items = [];
+  try { items = (await rapi('/share/files')).items || []; } catch (e) {}
+  LS.set('shareSeen', [...LS.get('shareSeen', []), ...items.map(f => f.id)].slice(-50));
+  if (!items.length) { toast('Le fichier a déjà été repris ou a expiré (2 h)'); location.replace('#/compose'); return; }
+  state.composeFrom = { mode: 'new', shared: items.map(f => f.id) };
+  location.replace('#/compose?mode=new&t=' + Date.now());
+}

@@ -171,8 +171,7 @@ function fillShareShortcut() {
       <li>Ajoute l’action <b>Obtenir le contenu de l’URL</b>. À la place de « URL », colle :<div class="dbx-uri"><code>${esc(url)}</code><button class="btn" style="height:36px;flex:none" data-cp="u">Copier</button></div></li>
       <li>Touche la flèche <b>›</b> de l’action. <b>Méthode</b> : POST. <b>En-têtes</b> : clé <b>Authorization</b>, valeur à coller :<div class="dbx-uri"><code>Bearer ••••••••</code><button class="btn" style="height:36px;flex:none" data-cp="a">Copier</button></div><span class="fhint">C’est ton code d’accès au relais : ne partage jamais ce raccourci.</span></li>
       <li><b>Corps de la requête</b> : Formulaire. Ajoute un champ de type <b>Fichier</b>, clé <b>file</b>, valeur : la variable <b>Entrée du raccourci</b>.</li>
-      <li>Ajoute l’action <b>Afficher la notification</b> avec « Fichier envoyé à MailBox ».</li>
-      <li>Essai : dans Fichiers, appui long sur un PDF › <b>Partager</b> › <b>Envoyer avec MailBox</b>. Ouvre MailBox : le fichier t’attend.</li>
+      <li>Essai : dans Fichiers, appui long sur un PDF › <b>Partager</b> › <b>Envoyer avec MailBox</b>. Une notification MailBox « Fichier reçu » arrive : touche-la, le mail s’ouvre avec le fichier joint.</li>
     </ol>`;
   $$('#s-sharesc [data-cp]').forEach(b => b.onclick = () => { try { navigator.clipboard.writeText(b.dataset.cp === 'u' ? url : auth); toast(b.dataset.cp === 'u' ? 'Adresse copiée' : 'En-tête copié'); } catch (e) { toast('Copie impossible'); } });
 }

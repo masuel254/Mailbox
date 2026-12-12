@@ -70,6 +70,9 @@ async def main():
         check('FR_Rights-EU-payments.pdf' in await pg.text_content('#view') and await pg.input_value('#c-subj') == 'FR_Rights-EU-payments', 'nouveau mail avec le fichier en pièce jointe')
         left = json.loads(urllib.request.urlopen(urllib.request.Request('http://localhost:8899/share/files', headers={'Authorization': 'Bearer s'})).read())['items']
         check(not left, 'fichier retiré du relais une fois repris')
+        share('Carte.pdf', b'%PDF-1.4 deux')
+        await pg.goto(APP + '/#/shared'); await pg.wait_for_timeout(2500)
+        check('Carte.pdf' in await pg.text_content('#view') and '#/compose' in pg.url, 'notification touchée : nouveau mail direct avec le fichier')
         check(not errs, 'aucune erreur JavaScript ' + (errs[0] if errs else ''))
         await b.close()
 asyncio.run(main())

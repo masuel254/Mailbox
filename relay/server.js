@@ -113,7 +113,9 @@ function shareFileIn(buf, ct, q) {
     S.shareFiles.push({ id, name: f.name.replace(/[\/\\]/g, '_').slice(0, 200), mime: f.mime, size: f.data.length, at: Date.now() });
   });
   S.shareFiles = S.shareFiles.slice(-10); save(); log('Fichier partagé reçu (' + files.length + ')');
-  return { ok: true, message: files.length > 1 ? files.length + ' fichiers envoyés à MailBox : ouvre MailBox' : 'Fichier envoyé à MailBox : ouvre MailBox' };
+  // notification : la toucher ouvre MailBox directement sur un nouveau mail avec le fichier joint
+  push({ title: files.length > 1 ? files.length + ' fichiers reçus' : 'Fichier reçu', body: (files.length > 1 ? files.map(f => f.name).join(', ') : files[0].name) + ' : touche pour écrire un mail avec', tag: 'share', url: './#/shared' }).catch(() => {});
+  return { ok: true, message: 'Envoyé à MailBox : touche la notification MailBox pour écrire le mail' };
 }
 
 /* ---------- Gmail ---------- */
@@ -1032,7 +1034,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.33.1';
+const RELAY_V = '4.33.2';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
