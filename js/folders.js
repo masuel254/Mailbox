@@ -134,7 +134,7 @@ const GUIDE = [
     <p><b>Mise en forme</b> : dans Écrire, la petite barre au-dessus du message met en gras (G), en italique (I), en liste (• Liste) ou ajoute un lien. Sélectionne d’abord le mot, ou touche G puis écris.</p>
     <p><b>Modèles</b> : 📄 Modèles dans Écrire. Écris un message type, donne-lui un nom et enregistre-le ; il s’insère ensuite en un toucher.</p>
     <p><b>Brouillons partagés avec Gmail</b> : un mail commencé dans MailBox (adresse Gmail) se retrouve dans les brouillons Gmail sur ton ordinateur, pièces jointes comprises. Ceux commencés dans Gmail apparaissent dans Brouillons › Commencés dans Gmail.</p>
-    <p><b>Réponse d’absence</b> : Réglages › Réponse d’absence. Gmail répond tout seul pendant tes congés ; un bandeau le rappelle sur Aujourd’hui.</p>
+    <p><b>Réponse d’absence</b> : Réglages › ✈︎ Réponse d’absence (en haut, sous le guide). Active-la, choisis les dates et le message, puis Enregistrer. Gmail répond tout seul pendant tes congés ; un bandeau le rappelle sur Aujourd’hui.</p>
     <p><b>Règles</b> : Dossiers › Règles, ou dans un mail Plus › Toujours classer. Les prochains mails de cette personne iront directement dans le dossier choisi, même MailBox fermé.</p>
     <p><b>Fichiers échangés</b> : dans « Tous les échanges avec… », touche 📎 Fichiers échangés pour retrouver toutes les pièces jointes avec cette personne.</p>
     <p><b>Annuler un envoi</b> : délai réglable dans Réglages (10 secondes par défaut).</p>
