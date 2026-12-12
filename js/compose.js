@@ -339,8 +339,8 @@ function renderCompose(params) {
       } catch (e) { btn.disabled = false; btn.lastChild.textContent = 'Programmer'; toast('Échec : ' + e.message); }
       return;
     }
-    // Annuler l'envoi : délai réglable (Réglages › Écrire), 10 s par défaut
-    const us = Math.max(3, Math.min(30, +settings.undoSec || 10));
+    // Annuler l'envoi : 5 secondes (3 possible dans Réglages)
+    const us = Math.max(3, Math.min(5, +settings.undoSec || 5));
     const cancelled = await new Promise(res => { const t = setTimeout(() => res(false), us * 1000 + 200); toast('Envoi dans ' + us + ' secondes…', { label: 'Annuler', ms: us * 1000, run: () => { clearTimeout(t); res(true); } }); });
     if (cancelled) { btn.disabled = false; btn.lastChild.textContent = 'Envoyer'; toast('Envoi annulé, ton message est toujours là'); return; }
     try {

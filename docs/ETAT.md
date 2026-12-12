@@ -42,6 +42,7 @@
 ## Dernières versions
 
 
+- **4.37.4** : délai pour annuler un envoi ramené à 5 secondes maximum (demande de Samuel : 10 s trop long). Choix 3 ou 5 s dans Réglages ; toute valeur enregistrée au-dessus est ramenée à 5.
 - **4.37.3** : Réponse d'absence déplacée en haut des Réglages (ligne propre sous le guide, état Active / désactivée) ; elle était cachée dans Affichage.
 - **4.37.2** : logos de signature Outlook (images cid) remplacés par leur description « Une image contenant… » : bug de la 4.31.5 (le `src="cid:"` échouait aussitôt et le remplacement par le texte alternatif passait avant la récupération). Les cid passent par `data-cid` et ne reçoivent leur `src` qu'une fois récupérés ; descriptions automatiques Outlook jamais affichées. Test dans `pics_sim.py` (mail « Signature Outlook » du faux Free).
 - **4.37.1** : Réglages › Relais affiche la version du relais et « ✓ à jour » ou « pas à jour » (comparée à `RELAY_LATEST` dans `js/core.js`, mis à jour par `BUMP_RELAY=1 ./release.sh`). Claude ne peut pas joindre le VPS depuis sa session (réseau filtré) : c'est le moyen de vérifier.

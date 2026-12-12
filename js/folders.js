@@ -137,7 +137,7 @@ const GUIDE = [
     <p><b>Réponse d’absence</b> : Réglages › ✈︎ Réponse d’absence (en haut, sous le guide). Active-la, choisis les dates et le message, puis Enregistrer. Gmail répond tout seul pendant tes congés ; un bandeau le rappelle sur Aujourd’hui.</p>
     <p><b>Règles</b> : Dossiers › Règles, ou dans un mail Plus › Toujours classer. Les prochains mails de cette personne iront directement dans le dossier choisi, même MailBox fermé.</p>
     <p><b>Fichiers échangés</b> : dans « Tous les échanges avec… », touche 📎 Fichiers échangés pour retrouver toutes les pièces jointes avec cette personne.</p>
-    <p><b>Annuler un envoi</b> : délai réglable dans Réglages (10 secondes par défaut).</p>
+    <p><b>Annuler un envoi</b> : 5 secondes après « Envoyer » (3 secondes possible dans Réglages).</p>
     <p><b>Envoyer un fichier avec MailBox</b> : depuis Fichiers, Photos ou une autre app, <b>Partager › Envoyer avec MailBox</b> (raccourci à créer une fois, voir Réglages). En ouvrant MailBox, le fichier est proposé en pièce jointe d'un nouveau mail.</p>
     <p><b>☆</b> épingle un dossier dans les Favoris, en haut. <b>Chercher un dossier</b> filtre par nom.</p>
     <p><b>＋</b> crée un dossier (Gmail ou Free, au premier niveau ou dans un autre).</p>
