@@ -950,3 +950,7 @@ html,body{overscroll-behavior-y:none}
 .sh-f svg{width:20px;height:20px;flex:none;color:var(--accent)}.sh-f span{display:flex;flex-direction:column;min-width:0}
 .sh-f b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sh-f small{color:var(--muted)}
 #sh-go svg{width:18px;height:18px}
+
+/* 4.33.4 : supprimer les brouillons depuis le bandeau d'Écrire */
+.dr-bar a{color:var(--accent);font-weight:600;text-decoration:none;white-space:nowrap}
+.dr-x{border:1px solid var(--line2);background:none;color:var(--danger,#e5534b);border-radius:10px;padding:5px 10px;font:inherit;font-size:.85rem;white-space:nowrap;cursor:pointer}

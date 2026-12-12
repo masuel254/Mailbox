@@ -33,6 +33,7 @@ async def main():
         # 2. second brouillon distinct
         await pg.goto(APP + '/#/compose'); await pg.wait_for_timeout(1200)
         check(await pg.locator('.dr-bar').count() == 1, 'Écrire : bandeau « 1 brouillon en cours »')
+        check(await pg.locator('.dr-bar .dr-x').text_content() == 'Supprimer', 'bandeau : bouton Supprimer à côté de Voir')
         await pg.fill('#c-to', 'x@ex.fr'); await pg.fill('#c-body', 'Deuxième'); await pg.wait_for_timeout(1000)
         await pg.click('#back'); await pg.wait_for_timeout(800)
         badge = await pg.text_content('#badge-drafts')
@@ -59,6 +60,12 @@ async def main():
         txt = await pg.text_content('.sugg:not(.sugg-fav)') if await pg.locator('.sugg:not(.sugg-fav)').count() else ''
         check('remi.lefebvre@gpauto.fr' in (txt or ''), 'en tapant « rem », Rémi Lefebvre est proposé')
         await pg.fill('#c-to', ''); await pg.click('#back'); await pg.wait_for_timeout(500)
+        await pg.goto(APP + '/#/compose'); await pg.wait_for_timeout(1200)
+        n0 = await pg.evaluate("draftList().length")
+        await pg.click('.dr-bar .dr-x'); await pg.wait_for_timeout(500)
+        ok = pg.locator('.cfm [data-v="1"]')
+        if await ok.count(): await ok.last.click(); await pg.wait_for_timeout(500)
+        check(await pg.evaluate("draftList().length") == 0 and await pg.locator('.dr-bar').count() == 0, 'Tout supprimer depuis le bandeau (' + str(n0) + ' → 0)')
         # 3. fichier partagé depuis l'iPhone
         r = share('FR_Rights-EU-payments.pdf', b'%PDF-1.4 test')
         check(r.get('ok'), 'relais : fichier partagé reçu')

@@ -121,7 +121,18 @@ function renderCompose(params) {
       ${quote ? `<button type="button" class="c-quote" id="c-quote" aria-expanded="false">Message d’origine<span>›</span></button><div class="c-qbox" id="c-qbox" hidden>${esc(quote.replace(/^\n+/, '').replace(/^> ?/gm, ''))}</div>` : ''}
     </form>
     <p class="fhint" id="c-draft-h" style="margin:6px 4px 0"></p>`;
-  { const others = mode === 'new' ? draftList().filter(d => !d.key.endsWith(':' + dId)) : []; if (others.length) { const bar = document.createElement('a'); bar.className = 'dr-bar'; bar.href = '#/drafts'; bar.innerHTML = `${ICON.pen}<span>${others.length} brouillon${others.length > 1 ? 's' : ''} en cours</span><b>Voir ›</b>`; $('#cform').before(bar); } }
+  { const others = mode === 'new' ? draftList().filter(d => !d.key.endsWith(':' + dId)) : []; if (others.length) {
+    // bandeau : voir les brouillons, ou les supprimer d'ici sans ouvrir l'écran Brouillons
+    const bar = document.createElement('div'); bar.className = 'dr-bar';
+    bar.innerHTML = `${ICON.pen}<span>${others.length} brouillon${others.length > 1 ? 's' : ''} en cours</span><button type="button" class="dr-x">${others.length > 1 ? 'Tout supprimer' : 'Supprimer'}</button><a href="#/drafts">Voir ›</a>`;
+    $('#cform').before(bar);
+    $('.dr-x', bar).onclick = async () => {
+      const one = others.length === 1, d0 = others[0];
+      const what = one ? '« ' + (d0.subject || d0.orig || String(d0.body || '').trim().slice(0, 40) || 'sans objet') + ' »' : 'les ' + others.length + ' brouillons';
+      if (!(await askConfirm('Supprimer ' + what + ' ?', 'Supprimer'))) return;
+      others.forEach(d => LS.del(d.key)); bar.remove(); paintDraftBadge(); toast(one ? 'Brouillon supprimé' : 'Brouillons supprimés');
+    };
+  } }
   const ta = $('#c-body');
   const added = [];
   ta.value = body;
