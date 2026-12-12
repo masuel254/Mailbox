@@ -1,0 +1,45 @@
+"""Vague 1 (4.35) : mail plus compact, réponses en un toucher, dates relatives, PDF, traduction proposée, filtres de recherche. TEST=wave1_sim.py sh tests/run.sh"""
+import asyncio, sys, os
+sys.path.insert(0, os.path.dirname(__file__))
+src = open(os.path.join(os.path.dirname(__file__), 'thread2_sim.py')).read().split('fails = []')[0]
+ns = {'__file__': os.path.join(os.path.dirname(__file__), 'thread2_sim.py')}; exec(src.split('"""', 2)[2], ns)
+mock = ns['mock'].replace("readable:true}", "readable:true,ai:true}")
+from playwright.async_api import async_playwright
+fails = []
+def check(c, w): print(('ok   ' if c else 'ÉCHEC ') + w); c or fails.append(w)
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(); pg = await b.new_page(viewport={'width': 390, 'height': 844}, color_scheme='dark')
+        errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await pg.add_init_script(mock)
+        await pg.goto('http://localhost:8765/#/thread/tr'); await pg.wait_for_timeout(2500)
+        tb = await pg.evaluate("(()=>{const t=document.querySelector('.toolbar');const r=t.getBoundingClientRect();return [r.height, getComputedStyle(t).display]})()")
+        check(tb[0] < 60 and tb[1] == 'grid', 'barre d’actions sur une seule rangée compacte (' + str(round(tb[0])) + ' px)')
+        fs = await pg.evaluate("parseFloat(getComputedStyle(document.querySelector('.thread-title')).fontSize)")
+        check(fs <= 21, 'objet moins imposant (' + str(fs) + ' px)')
+        top = await pg.evaluate("Math.round(document.querySelector('#msgs').getBoundingClientRect().top)")
+        check(top < 470, 'le texte du mail commence plus haut (' + str(top) + ' px)')
+        check(await pg.locator('#qr .btn').count() == 3, 'réponses en un toucher sous le mail')
+        d = await pg.text_content('.msg .date')
+        check('il y a' in d or 'hier' in d or 'aujourd' in d, 'date relative sur les messages (' + d + ')')
+        check(await pg.locator('#t-print').count() == 1, 'PDF / Imprimer dans Plus')
+        check(await pg.evaluate("!looksFrench('Hi Samuel, thank you for your reservation. Please follow the check-in instructions below on the day of your trip and you will be fine with our team.')") and await pg.evaluate("looksFrench('Bonjour, voici les documents pour votre dossier, merci de me les retourner signés avec le reste et le devis pour la cuisine.')"), 'Traduire proposé seulement pour un mail étranger')
+        await pg.screenshot(path='/tmp/w1_mail.png')
+        await pg.click('#qr .btn >> nth=0'); await pg.wait_for_timeout(1200)
+        check('Bien reçu, merci.' in await pg.input_value('#c-body') and '#/compose' in pg.url, 'réponse en un toucher : écran Répondre prérempli')
+        check('Fermer' in await pg.text_content('#back'), 'Écrire : « Fermer » au lieu de « Annuler »')
+        await pg.goto('http://localhost:8765/#/search/facture'); await pg.wait_for_timeout(1500)
+        check(await pg.locator('.sticky-head > .s-filt button').count() == 4, 'recherche : 4 filtres rapides')
+        await pg.click('.sticky-head > .s-filt button:has-text("Non lus")'); await pg.wait_for_timeout(800)
+        check('is%3Aunread' in pg.url or 'is:unread' in pg.url, 'filtre « Non lus » ajouté à la recherche')
+        await pg.evaluate("localStorage.setItem('ml.searchHist', JSON.stringify(['devis cuisine']))")
+        await pg.goto('http://localhost:8765/#/list/INBOX'); await pg.wait_for_timeout(1200)
+        await pg.click('#btn-search'); await pg.wait_for_timeout(400)
+        if '#/search' in pg.url:
+            await pg.goto('http://localhost:8765/#/list/INBOX'); await pg.wait_for_timeout(800); await pg.evaluate("localStorage.removeItem('ml.lastSearch')"); await pg.click('#btn-search'); await pg.wait_for_timeout(400)
+        check(await pg.locator('#s-help').is_visible() and 'devis cuisine' in await pg.text_content('#s-help'), 'loupe : recherches récentes proposées')
+        await pg.screenshot(path='/tmp/w1_search.png')
+        check(not errs, 'aucune erreur JavaScript ' + (errs[0] if errs else ''))
+        await b.close()
+asyncio.run(main())
+print('\nTOUT EST BON' if not fails else '\nÉCHEC'); sys.exit(1 if fails else 0)

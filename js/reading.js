@@ -7,7 +7,8 @@ function contactLink(name, email) {
   return `<a class="contact-bar" href="#/search/${encodeURIComponent(q)}"><span>Tous les échanges avec <b>${esc(name || email)}</b></span><span class="chev-r" aria-hidden="true"></span></a>`;
 }
 function aiBar() {
-  return settings.ai ? `<div class="ai-tools"><button class="btn" id="ai-sum">${ICON.spark}Résumer</button><button class="btn" id="ai-rep">${ICON.spark}Réponse IA</button></div><div id="ai-out"></div>` : '';
+  // petites pastilles (4.35) : le mail se lit plus vite, les outils IA restent à un toucher
+  return settings.ai ? `<div class="ai-tools"><button class="btn" id="ai-sum">${ICON.spark}Résumer</button><button class="btn" id="ai-rep">${ICON.spark}Réponse IA</button><button class="btn" id="ai-tr" hidden>Traduire</button></div><div id="ai-out"></div>` : '';
 }
 function readCtx() {
   if (state.thread && location.hash.startsWith('#/thread/')) {
@@ -33,6 +34,45 @@ function bindReadTools() {
   const sb = $('#ai-sum'); if (sb) sb.onclick = () => aiSummary(ctx, sb);
   // Réponse IA : ouvre directement l'écran Répondre avec le panneau IA déplié
   const rb = $('#ai-rep'); if (rb) rb.onclick = () => { ctx.reply(''); if (state.composeFrom) state.composeFrom.ai = 1; };
+  // Traduire : proposé seulement si le mail ne semble pas écrit en français
+  const tb = $('#ai-tr'); if (tb && !looksFrench(ctx.text)) { tb.hidden = false; tb.onclick = () => aiTranslate(ctx, tb); }
+  const pr = $('#t-print'); if (pr) pr.onclick = () => printMail(ctx);
+  quickReplies(ctx);
+}
+function looksFrench(t) {
+  const w = String(t || '').toLowerCase().slice(0, 3000).match(/[a-zàâçéèêëîïôûùüÿœ']+/g) || [];
+  if (w.length < 15) return true;
+  const fr = new Set('le la les des une un et est pour dans que qui vous nous avec sur pas par votre merci bonjour cordialement du au'.split(' ')), en = new Set('the and you your for with this that are is to of please thank hi dear our will be'.split(' '));
+  let f = 0, e = 0; w.forEach(x => { if (fr.has(x)) f++; if (en.has(x)) e++; });
+  return f >= e;
+}
+async function aiTranslate(ctx, btn) {
+  const out = $('#ai-out'); if (!out) return;
+  if (out.dataset.k === 'tr' && out.innerHTML) { out.innerHTML = ''; out.dataset.k = ''; return; }
+  btn.disabled = true; out.dataset.k = 'tr'; out.innerHTML = '<div class="ai-card"><div class="loading">Traduction…</div></div>';
+  try {
+    const r = await rapi('/ai/translate', { method: 'POST', body: { text: 'Objet : ' + ctx.subject + '\n\n' + ctx.text } });
+    out.innerHTML = `<div class="ai-card"><h3>Traduit ${r.langue ? 'de l’' + esc(r.langue) : ''} en français</h3>${String(r.texte || '').split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')}<p class="ai-foot">Traduction par l’IA : le mail d’origine reste en dessous.</p></div>`;
+  } catch (e) { out.innerHTML = ''; toast('Traduction : ' + e.message); }
+  btn.disabled = false;
+}
+/* Réponses en un toucher, sans attendre l'IA (comme les suggestions de Gmail) */
+function quickReplies(ctx) {
+  const old = $('#qr'); if (old) old.remove();
+  const box = $('#msgs'); if (!box || !ctx.fromEmail || isMe(ctx.fromEmail) || bulkAddr(ctx.fromEmail)) return;
+  const list = ['Bien reçu, merci.', 'C’est noté, merci.', 'Je regarde et je reviens vers vous.'];
+  const el = document.createElement('div'); el.className = 'qr'; el.id = 'qr';
+  el.innerHTML = '<span class="qr-k">Répondre vite</span>' + list.map((t, i) => `<button type="button" class="btn" data-q="${i}">${esc(t)}</button>`).join('');
+  box.after(el);
+  $$('[data-q]', el).forEach(b => b.onclick = () => ctx.reply(list[+b.dataset.q] + '\n'));
+}
+/* Imprimer ou enregistrer en PDF (iPhone : Imprimer › écarter deux doigts sur l'aperçu › Partager › Enregistrer dans Fichiers) */
+function printMail(ctx) {
+  let h = $('#print-h'); if (!h) { h = document.createElement('div'); h.id = 'print-h'; document.body.prepend(h); }
+  h.innerHTML = `<h1>${esc(ctx.subject || '')}</h1><p>De : ${esc(ctx.from || '')} ${ctx.fromEmail ? '&lt;' + esc(ctx.fromEmail) + '&gt;' : ''}</p>`;
+  const tb = $('#tb-more'); if (tb) tb.hidden = true;
+  $$('.msg.collapsed .msg-head').forEach(b => b.click());
+  setTimeout(() => { try { window.print(); } catch (e) { toast('Impression impossible ici'); } }, 400);
 }
 /* Historique des échanges avec une personne : l'IA retrace la chronologie à partir des mails */
 async function contactHistory(email, cacheKey, btn) {

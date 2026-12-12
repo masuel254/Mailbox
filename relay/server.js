@@ -347,6 +347,7 @@ async function freeSearch(q, limit, deep) {
   for (const tok of (q.match(/\S+:"[^"]*"|\S+:\S+|"[^"]*"|\S+/g) || [])) {
     const m = tok.match(/^(from|de|to|cc|subject|objet|newer_than|after|before|older_than|larger|size):(.+)$/i);
     const v = (m ? m[2] : tok).replace(/^"|"$/g, '').replace(/^\(|\)$/g, '');
+    if (/^is:unread$/i.test(tok)) { crit.seen = false; continue; }
     if (!m) { if (tok === 'OR') anyOf = true; else if (!/^(is|in|has|label|category|-)/i.test(tok)) words.push(v.toLowerCase()); continue; }
     const k = m[1].toLowerCase();
     if (k === 'from' || k === 'de' || k === 'to' || k === 'cc' || k === 'subject' || k === 'objet') { const kk = k === 'de' ? 'from' : k === 'objet' ? 'subject' : k; alts.push({ [kk]: v }); crit[kk] = v; }
@@ -355,7 +356,7 @@ async function freeSearch(q, limit, deep) {
     else if (k === 'older_than') { const n = v.match(/^(\d+)([dmy])$/); if (n) crit.before = new Date(Date.now() - (+n[1]) * ({ d: 1, m: 30, y: 365 })[n[2]] * 86400000); }
     else { const d = new Date(v.replace(/\//g, '-')); if (!isNaN(d)) crit[k === 'after' ? 'since' : 'before'] = d; }
   }
-  const base = {}; ['since', 'before', 'larger'].forEach(k => { if (crit[k]) base[k] = crit[k]; });
+  const base = {}; ['since', 'before', 'larger', 'seen'].forEach(k => { if (crit[k] !== undefined) base[k] = crit[k]; });
   const queries = anyOf
     ? alts.map(x => Object.assign({}, base, x)).concat(words.map(w => Object.assign({}, base, { text: w })))
     : words.length ? [Object.assign({}, crit, { text: words[0] })] : [crit];
@@ -1034,7 +1035,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.34.0';
+const RELAY_V = '4.35.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -2238,6 +2239,7 @@ const routes = {
   // Accueil « Aujourd'hui » : tri des mails non lus qui demandent une action + résumé de la journée
   'POST /ai/today': async (q, b) => aiCall('Tu prépares l’écran d’accueil du matin de Samuel. Date et heure : ' + String(b.now || '') + '. Parmi les mails non lus fournis, garde UNIQUEMENT ceux qui attendent vraiment une action ou une réponse de Samuel (question, devis, rendez-vous, document à fournir, message personnel d’un proche ou d’un professionnel) ; écarte publicités, newsletters, notifications automatiques, reçus et alertes. 6 au maximum, du plus important au moins important, avec une étiquette courte (1 à 2 mots : Devis, Famille, Rendez-vous, Facture, Travail, Question…). Puis écris « En bref » : 1 à 4 points, les plus importants d’abord (mails retenus, agenda, relances). Chaque point fait 12 mots maximum, commence par un verbe à l’impératif en tutoyant Samuel (« Réponds à… », « Relance… », « Prépare… ») et ne parle jamais de Samuel à la troisième personne. Désigne les gens par leur prénom et nom, jamais par leur adresse mail (remi.lefebvre@gpauto.fr devient Rémi Lefebvre, GP Auto) ; pas de numéro de dossier sauf s’il est indispensable. Regroupe ce qui concerne la même personne : chaque point parle d’un sujet différent, jamais deux points identiques ou presque ; s’il n’y a qu’un sujet, un seul point suffit. Pas de formule creuse ni de tiret cadratin. Si rien d’important, un seul point : « Rien d’urgent aujourd’hui. ». Réponds UNIQUEMENT en JSON {"points":["…"],"mails":[{"i":numéro,"tag":"…"}]}.',
     'MAILS NON LUS :\n' + (b.mails || []).slice(0, 40).map(x => x.i + '. ' + x.from + (x.email ? ' <' + x.email + '>' : '') + ' · ' + x.subject + ' · ' + String(x.snippet || '').slice(0, 160)).join('\n') + '\n\nAGENDA DU JOUR :\n' + ((b.agenda || []).join('\n') || 'rien') + '\n\nSANS RÉPONSE :\n' + ((b.waiting || []).join('\n') || 'rien'), 900),
+  'POST /ai/translate': async (q, b) => aiCall('Tu traduis un mail en français naturel et fidèle, sans rien ajouter ni résumer. Garde les numéros, dates, noms et références tels quels. Réponds UNIQUEMENT en JSON {"langue":"langue d’origine en français, ex. anglais","texte":"traduction, paragraphes séparés par \\n\\n"}.', String(b.text || '').slice(0, 9000), 3000),
   'POST /ai/summary': async (q, b) => aiCall('Tu résumes un mail ou un échange de mails pour Samuel, en français, de façon factuelle (n’invente rien). Date du jour : ' + (b.today || '') + '. Réponds UNIQUEMENT en JSON {"resume":"2 à 3 phrases","points":["…"],"chronologie":[{"date":"JJ/MM","qui":"…","fait":"…"}],"engagements":[{"qui":"…","quoi":"…","quand":"… ou vide"}],"echeances":[{"quoi":"…","date":"AAAA-MM-JJ"}]}. Listes vides si rien. Chronologie seulement s’il y a plusieurs messages.', String(b.text || '').slice(0, 14000), 1800),
   // Écran Écrire : rédige, met au propre ou ajuste un mail (réponse, transfert ou nouveau mail), avec ou sans consigne
   'GET /dropbox/status': async () => ({ on: !!S.dropbox, name: (S.dropbox && S.dropbox.name) || '', email: (S.dropbox && S.dropbox.email) || '' }),

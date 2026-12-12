@@ -129,6 +129,9 @@ const GUIDE = [
     <p>En haut, quatre tuiles : <b>Tâches</b>, <b>En attente</b>, <b>Suivis</b>, <b>Programmés</b>. Puis tes dossiers Gmail et Free (dépliés ; touche le titre pour replier). En bas, <b>Entretien</b> : Brouillons, Ménage IA, Bloqués, Indésirables, Corbeille. La flèche jaune déplie les sous-dossiers. Le chiffre est le nombre de non lus.</p>
     <p><b>Brouillons</b> : tout mail commencé et pas envoyé s'y range tout seul (gardé 30 jours sur l'iPhone). Le chiffre sur <b>Écrire</b> indique combien il y en a ; touche un brouillon pour le reprendre là où tu l'avais laissé.</p>
     <p><b>Destinataires</b> : touche « À » pour voir tes 5 contacts récents ; tape quelques lettres (« rem ») pour chercher dans tous tes échanges Gmail et Free. Chaque personne choisie devient une pastille ; touche une pastille pour la retirer.</p>
+    <p><b>Lire un mail</b> : les actions tiennent sur une rangée ; ✦ Résumer, ✦ Réponse IA et Traduire (proposé pour un mail en langue étrangère) sont juste en dessous. Sous le mail, « Répondre vite » prépare une réponse courte en un toucher. Plus › PDF / Imprimer pour garder un mail.</p>
+    <p><b>Rechercher</b> : touche la loupe pour retrouver tes dernières recherches ; les filtres rapides (Pièces jointes, Non lus, Cette semaine, Ce mois-ci) s'ajoutent d'un toucher.</p>
+    <p><b>Annuler un envoi</b> : délai réglable dans Réglages (10 secondes par défaut).</p>
     <p><b>Envoyer un fichier avec MailBox</b> : depuis Fichiers, Photos ou une autre app, <b>Partager › Envoyer avec MailBox</b> (raccourci à créer une fois, voir Réglages). En ouvrant MailBox, le fichier est proposé en pièce jointe d'un nouveau mail.</p>
     <p><b>☆</b> épingle un dossier dans les Favoris, en haut. <b>Chercher un dossier</b> filtre par nom.</p>
     <p><b>＋</b> crée un dossier (Gmail ou Free, au premier niveau ou dans un autre).</p>

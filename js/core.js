@@ -2,7 +2,7 @@
    Le code est découpé par domaine ; les fichiers sont chargés dans l'ordre de index.html et partagent la même portée. */
 'use strict';
 
-const APP_VERSION = '4.34.0';
+const APP_VERSION = '4.35.0';
 const APP_DATE = '12/12/2026';
 
 const SCOPE = 'https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.settings.basic';
@@ -53,7 +53,7 @@ async function fastFetch(key, fetcher, changed) {
 const MIN_RELAY = '4.28.0';
 const verLt = (a, b) => { const x = String(a || '0').split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const settings = Object.assign({ clientId: '', fontSize: 18, theme: 'auto', images: true, readable: false, email: '', relayUrl: 'https://vps-444b360b.vps.ovh.net/mailbox', relayToken: '', relayGmail: false, freeEmail: '', acc: 'all', vapid: '', primaryOnly: false }, LS.get('settings', {}));
+const settings = Object.assign({ clientId: '', fontSize: 18, theme: 'auto', images: true, readable: false, undoSec: 10, email: '', relayUrl: 'https://vps-444b360b.vps.ovh.net/mailbox', relayToken: '', relayGmail: false, freeEmail: '', acc: 'all', vapid: '', primaryOnly: false }, LS.get('settings', {}));
 if (!settings.layoutA) { settings.readable = false; settings.layoutA = 1; try { LS.set('settings', settings); } catch (e) {} }
 function saveSettings() { LS.set('settings', settings); applySettings(); }
 function applySettings() {
@@ -75,7 +75,7 @@ function toast(msg, action) {
   const t = $('#toast'); t.textContent = msg; t.classList.toggle('has-act', !!action);
   if (action) { const b = document.createElement('button'); b.type = 'button'; b.textContent = action.label; b.onclick = () => { t.classList.remove('show'); document.body.classList.remove('toast-act'); clearTimeout(toastTimer); action.run(); }; t.appendChild(b); }
   // Bandeau avec bouton (Annuler…) : la page gagne de la place en bas pour que rien ne reste caché dessous
-  t.classList.add('show'); document.body.classList.toggle('toast-act', !!action); clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.classList.remove('show'); document.body.classList.remove('toast-act'); }, action ? 6000 : 2600);
+  t.classList.add('show'); document.body.classList.toggle('toast-act', !!action); clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.classList.remove('show'); document.body.classList.remove('toast-act'); }, action ? (action.ms || 6000) : 2600);
 }
 const undoToast = (msg, undo) => toast(msg, { label: 'Annuler', run: async () => { try { await undo(); gone.clear(); toast('Action annulée'); } catch (e) { toast('Annulation impossible : ' + e.message); } Object.keys(state.lists).forEach(k => delete state.lists[k]); route(); badgeNow(0); } });
 /* Confirmation dans le style de l'appli (au lieu de la fenêtre grise d'iOS), par-dessus une feuille déjà ouverte */
@@ -297,6 +297,16 @@ function byMonth(items, render) {
   let last = '', h = '';
   items.forEach(i => { const d = new Date(i.date), ml = d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); if (ml !== last) { h += `<div class="day-h">${esc(ml.charAt(0).toUpperCase() + ml.slice(1))}</div>`; last = ml; } h += render(i); });
   return h;
+}
+// « il y a 2 h », « hier 14:05 » : plus rapide à lire sur les messages repliés d'une conversation
+function relDate(ms) {
+  const d = Date.now() - ms, m = Math.round(d / 60000);
+  if (m < 1) return 'à l’instant'; if (m < 60) return 'il y a ' + m + ' min'; if (m < 12 * 60) return 'il y a ' + Math.round(m / 60) + ' h';
+  const t = new Date(ms), y = new Date(); y.setDate(y.getDate() - 1);
+  const hm = t.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  if (t.toDateString() === new Date().toDateString()) return 'aujourd’hui ' + hm;
+  if (t.toDateString() === y.toDateString()) return 'hier ' + hm;
+  return fmtDate(ms, true);
 }
 function fmtDate(ms, long) {
   const d = new Date(ms), n = new Date();

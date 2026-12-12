@@ -193,3 +193,18 @@ window.addEventListener('hashchange', () => setTimeout(() => {
 })();
 // Ligne du haut d'un mail figée : un trait apparaît sous elle quand on a défilé
 window.addEventListener('scroll', () => { const t = document.querySelector('.th-top'); if (t) t.classList.toggle('stuck', window.scrollY > 8); }, { passive: true });
+
+/* Liste : en faisant défiler vers le bas, le haut (titre, onglets) se replie pour laisser la place aux mails ; il revient en remontant */
+(() => {
+  const v = document.getElementById('view'); if (!v) return;
+  let last = 0, acc = 0;
+  v.addEventListener('scroll', () => {
+    const y = v.scrollTop, d = y - last; last = y;
+    if (!document.querySelector('.sticky-head .home-seg')) { document.body.classList.remove('hd-min'); return; }
+    if (y < 30) { acc = 0; document.body.classList.remove('hd-min'); return; }
+    acc = (acc > 0) === (d > 0) ? acc + d : d;
+    if (acc > 40 && y > 140) document.body.classList.add('hd-min');
+    else if (acc < -50) document.body.classList.remove('hd-min');
+  }, { passive: true });
+  window.addEventListener('hashchange', () => { document.body.classList.remove('hd-min'); last = 0; acc = 0; });
+})();

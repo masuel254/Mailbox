@@ -1,5 +1,6 @@
 'use strict';
 /* ---------- Liste des conversations ---------- */
+const SEARCH_FILT = [['has:attachment', 'Pièces jointes'], ['is:unread', 'Non lus'], ['newer_than:7d', 'Cette semaine'], ['newer_than:31d', 'Ce mois-ci']];
 async function renderList(key, q) {
   const v = $('#view');
   const isSearch = key === 'SEARCH';
@@ -26,6 +27,8 @@ async function renderList(key, q) {
     </div>
     ${['INBOX', 'UNREAD', 'SENT'].includes(key) ? homeSeg(key === 'SENT' ? 'SENT' : 'INBOX') : ''}
     <form class="searchbar" id="searchbar" ${isSearch ? '' : 'hidden'}><input type="search" id="q" placeholder="Un mot ou une phrase" value="${esc(q || '')}" enterkeyhint="search" autocomplete="off"></form>
+    ${isSearch ? `<div class="s-filt" role="group" aria-label="Filtres rapides">${SEARCH_FILT.map(([k, t]) => `<button type="button" class="${(' ' + q + ' ').includes(' ' + k + ' ') ? 'on' : ''}" data-f="${k}">${t}</button>`).join('')}</div>` : ''}
+    <div class="s-help" id="s-help" hidden></div>
 
     ${(() => {
       const inboxish = key === 'INBOX' || key === 'UNREAD' || key === 'STARRED';
@@ -62,10 +65,31 @@ async function renderList(key, q) {
     if (ls && ls.q && !isSearch && Date.now() - ls.at < 86400000) { location.hash = '#/search/' + encodeURIComponent(ls.q); return; }
     $('#q').focus();
   };
+  // Loupe touchée, champ vide : dernières recherches et personnes récentes
+  const help = () => {
+    const box = $('#s-help'); if (!box) return;
+    if ($('#q').value.trim() || document.activeElement !== $('#q')) { box.hidden = true; return; }
+    const hist = LS.get('searchHist', []).slice(0, 6);
+    const gc = LS.get('gcontacts', null), ppl = recentPeople(gc ? gc.list : [], new Set(), 6);
+    box.innerHTML = (hist.length ? '<div class="sh-k">Recherches récentes</div>' + hist.map((h, i) => `<button type="button" class="sh-row" data-h="${i}">${ICON.search}<span>${esc(h)}</span></button>`).join('') : '')
+      + (ppl.length ? '<div class="sh-k">Échanges avec</div><div class="sh-ppl">' + ppl.map((p, i) => `<button type="button" data-p="${i}"><span class="av">${esc(initials(p.name || p.e))}</span><b>${esc(firstName(p.name || p.e))}</b></button>`).join('') + '</div>' : '')
+      + '<div class="sh-k">Filtres rapides</div><div class="s-filt">' + SEARCH_FILT.map(([k, t]) => `<button type="button" data-f="${k}">${t}</button>`).join('') + '</div>';
+    box.hidden = false;
+    $$('[data-h]', box).forEach(b => { b.onpointerdown = ev => ev.preventDefault(); b.onclick = () => runSearch(hist[+b.dataset.h]); });
+    $$('[data-p]', box).forEach(b => { b.onpointerdown = ev => ev.preventDefault(); b.onclick = () => { const p = ppl[+b.dataset.p]; location.hash = '#/search/' + encodeURIComponent('from:' + p.e + ' OR to:' + p.e + ' OR cc:' + p.e); }; });
+    bindFilt(box);
+  };
+  const bindFilt = root => $$('[data-f]', root).forEach(b => { b.onpointerdown = ev => ev.preventDefault(); b.onclick = () => {
+    const k = b.dataset.f, cur = ($('#q').value || '').trim(), has = (' ' + cur + ' ').includes(' ' + k + ' ');
+    const nq = (has ? (' ' + cur + ' ').replace(' ' + k + ' ', ' ') : cur + ' ' + k).replace(/\s+/g, ' ').trim();
+    if (nq) location.hash = '#/search/' + encodeURIComponent(nq); else location.hash = '#/list/INBOX';
+  }; });
+  bindFilt(document.querySelector('.sticky-head') || document);
+  $('#q').addEventListener('focus', help); $('#q').addEventListener('input', help); $('#q').addEventListener('blur', () => setTimeout(() => { const b = $('#s-help'); if (b) b.hidden = true; }, 200));
   $('#searchbar').onsubmit = e => { e.preventDefault(); const val = $('#q').value.trim(); $('#q').blur(); if (val) runSearch(val); };
   const brf = $('#btn-refresh'); if (brf) brf.onclick = () => loadList(key, q, cacheKey, plain, 'fresh');
   const hg = $('#hist-go'); if (hg) hg.onclick = () => contactHistory(contactQ, cacheKey, hg);
-  if (isSearch && q) LS.set('lastSearch', { q, at: Date.now() });
+  if (isSearch && q) { LS.set('lastSearch', { q, at: Date.now() }); if (!/^from:\S+ OR to:/.test(q)) LS.set('searchHist', [q].concat(LS.get('searchHist', []).filter(x => x !== q)).slice(0, 10)); }
   $('#btn-select').onclick = () => state.sel ? exitSelect() : enterSelect();
   state.listCtx = { key, q, cacheKey, plain };
   // Vue « Suivis » ouverte par le drapeau : toucher Tous / Gmail / Free ramène à la réception (avec ce compte)
@@ -421,7 +445,7 @@ function paintCounts(n, own, cnt, appN) {
   const f = $('#fcount'); if (f) f.textContent = own ? '· ' + own : '';
   const sn = $('#seg-n'); if (sn) sn.textContent = own ? ' · ' + own : '';
   $$('.own-n').forEach(el => { el.textContent = own ? ' · ' + own : ''; });
-  if (cnt) $$('.acc-n').forEach(el => { const v = cnt[el.dataset.n] || 0; el.textContent = v ? v + ' non lu' + (v > 1 ? 's' : '') : 'à jour'; });
+  if (cnt) $$('.acc-n').forEach(el => { const v = cnt[el.dataset.n] || 0; el.textContent = v ? v + ' non lu' + (v > 1 ? 's' : '') : ''; });
   state.counts = { n, own, cnt };
   const ic = appN == null ? n : appN;  // icône de l'appli : mails non lus + rappels d'agenda pas encore vus
   // rappels d'agenda pas encore vus : pastille sur l'onglet Agenda et ligne dans Aujourd'hui (disparaissent en ouvrant l'Agenda)

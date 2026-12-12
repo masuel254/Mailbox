@@ -82,6 +82,7 @@ async function renderThread(id) {
       <button id="t-star" aria-pressed="${starred}">${starred ? ICON.starOn : ICON.star}${starred ? 'Suivi' : 'Suivre'}</button>
       <button id="t-todo">${ICON.todo}À faire</button>
       <button id="t-cal">${ICON.cal}Agenda</button>
+      <button id="t-print">${ICON.pen}PDF / Imprimer</button>
       <button id="t-keep" class="am-wide">${ICON.archive}Toujours garder</button>
       <button id="t-clean" class="am-wide">${ICON.trash}Tous ses mails</button>
       ${mineLast ? '' : `<button id="t-block" class="am-wide danger">${ICON.block}Bloquer l’expéditeur</button>`}
@@ -165,6 +166,7 @@ async function renderFree(folder, uid) {
       ${fMine ? `<button id="t-snooze">${ICON.clock}Plus tard</button>` : ''}
       <button id="t-todo">${ICON.todo}À faire</button>
       <button id="t-cal">${ICON.cal}Agenda</button>
+      <button id="t-print">${ICON.pen}PDF / Imprimer</button>
       <button id="t-keep" class="am-wide">${ICON.archive}Toujours garder</button>
       <button id="t-clean" class="am-wide">${ICON.trash}Tous ses mails</button>
       ${fMine ? '' : `<button id="t-block" class="am-wide danger">${ICON.block}Bloquer l’expéditeur</button>`}
@@ -317,7 +319,7 @@ function messageEl(m, open) {
   el.innerHTML = `<button class="msg-head" aria-expanded="${open}">
       <span class="avatar" aria-hidden="true">${esc(initials(from.name))}</span>
       <span class="meta"><span class="from" style="display:block">${esc(mine ? 'Moi' : from.name)} <span class="dir ${mine ? 'out' : 'in'}">${mine ? '↗ Envoyé' : '↙ Reçu'}</span>${fresh ? ' <span class="new-b">Nouveau</span>' : ''}</span>${rcptHTML(hdr(m, 'To'), hdr(m, 'Cc'))}</span>
-      <span class="date">${esc(fmtDate(+m.internalDate, true))}</span>
+      <span class="date" title="${esc(fmtDate(+m.internalDate, true))}">${esc(relDate(+m.internalDate))}</span>
     </button>
     <div class="snippet">${esc(decodeEntities(m.snippet || ''))}</div>
     ${atts.length ? `<div class="msg-atts">📎 ${atts.length} pièce${atts.length > 1 ? 's' : ''} jointe${atts.length > 1 ? 's' : ''} : ${atts.slice(0, 3).map(a => esc(a.name)).join(', ')}${atts.length > 3 ? '…' : ''}</div>` : ''}
@@ -357,7 +359,7 @@ function renderBody(m, container, pre) {
     const plainMode = acc.html == null || textOnly;
     const html = !plainMode ? cleanHtml(readable ? markHidden(acc.html) : acc.html, readable, showImages) : textToHtml(acc.text && acc.text.trim() ? acc.text : htmlText(acc.html || ''));
     const orig = !readable && !plainMode;
-    shadow.innerHTML = `<style>${bodyCss(readable && !plainMode, plainMode, orig && isDarkUi())}</style><div class="mail"><div class="fit">${html}</div></div>`;
+    shadow.innerHTML = `<style>${bodyCss(readable && !plainMode, plainMode, orig && isDarkUi())}@media print{.mail,.mail img,.mail video,.mail [style*="background-image"]{filter:none!important}.mail{background:#fff!important}.fit{zoom:1!important}}</style><div class="mail"><div class="fit">${html}</div></div>`;
     if (orig) fitWidth(shadow);
     shadow.querySelectorAll('img[src^="cid:"]').forEach(img => {
       const cid = decodeURIComponent(img.getAttribute('src').slice(4)).replace(/[<>\s]/g, '').toLowerCase();
