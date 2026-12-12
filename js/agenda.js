@@ -54,8 +54,8 @@ async function loadContacts(force) {
   people.forEach(p => p.emails.forEach(e => byMail.set(e, p)));
   top.forEach(t => {
     const p = byMail.get(t.email);
-    if (p) { p.count = (p.count || 0) + t.count; p.sent = (p.sent || 0) + (t.sent || 0); p.last = Math.max(p.last || 0, t.last || 0); }
-    else people.push({ rn: null, name: t.name || '', emails: [t.email], phones: [], org: '', count: t.count, sent: t.sent || 0, last: t.last });
+    if (p) { p.count = (p.count || 0) + t.count; p.sent = (p.sent || 0) + (t.sent || 0); p.last = Math.max(p.last || 0, t.last || 0); if ((t.lastSent || 0) > (p.ls || 0)) { p.ls = t.lastSent; p.lsE = t.email; } }
+    else people.push({ rn: null, name: t.name || '', emails: [t.email], phones: [], org: '', count: t.count, sent: t.sent || 0, last: t.last, ls: t.lastSent || 0, lsE: t.email });
   });
   people.forEach(p => { if (!p.name) p.name = p.org || p.emails[0] || p.phones[0] || '(sans nom)'; p.key = p.rn || p.emails[0]; });
   LS.set('gcontacts', { at: Date.now(), list: people });

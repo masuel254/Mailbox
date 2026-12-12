@@ -1035,7 +1035,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.37.0';
+const RELAY_V = '4.37.7';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -1156,7 +1156,7 @@ function addContact(raw, ts, sent, book) {
   const L = (book || S.contacts).list;
   const c = L[email] || (L[email] = { n: '', c: 0, t: 0 });
   if (m[1] && m[1].trim() && !c.n) c.n = m[1].trim().slice(0, 80);
-  c.c++; c.t = Math.max(c.t, ts || 0); if (sent) c.s = (c.s || 0) + 1;
+  c.c++; c.t = Math.max(c.t, ts || 0); if (sent) { c.s = (c.s || 0) + 1; c.ls = Math.max(c.ls || 0, ts || 0); }  // ls : date du dernier mail que TU lui as envoyé
 }
 let contactsBusy = false;
 let contactsRetryAt = 0;
@@ -1165,8 +1165,8 @@ async function buildContacts() {
   if (contactsBusy || gPaused() || Date.now() < contactsRetryAt) return; contactsBusy = true;
   // le nouveau carnet se construit à côté : l'ancien reste utilisable pendant les minutes de lecture (avant, il était vidé)
   const old = S.contacts, start = Date.now();
-  const nb = { list: {}, at: 0, v: 2 };
-  if (!S.contacts) S.contacts = { list: {}, at: 0, v: 2 };
+  const nb = { list: {}, at: 0, v: 3 };
+  if (!S.contacts) S.contacts = { list: {}, at: 0, v: 3 };
   try {
     if (S.gmail) {
       for (const [q, hs] of [['in:sent', ['To', 'Cc']], ['-in:sent -category:promotions -category:social', ['From']]]) {
@@ -2173,8 +2173,12 @@ const routes = {
   'GET /contacts/top': async q => {
     if (!S.contacts || !S.contacts.at) { buildContacts(); return { building: true, items: [] }; }
     const n = Math.min(+q.get('n') || 400, 1000);
-    if (S.contacts.v !== 2) buildContacts();  // carnet d'avant 4.29 : sans le nombre de mails envoyés, refait une fois
-    return { items: Object.entries(S.contacts.list).map(([email, c]) => ({ email, name: c.n || '', count: c.c, sent: c.s || 0, last: c.t })).sort((a, b) => b.count - a.count).slice(0, n) };
+    if (S.contacts.v !== 3) buildContacts();  // carnet d'avant 4.37.7 : sans la date de ton dernier envoi, refait une fois
+    const all = Object.entries(S.contacts.list).map(([email, c]) => ({ email, name: c.n || '', count: c.c, sent: c.s || 0, last: c.t, lastSent: c.ls || 0 }));
+    // les plus fréquents + les 40 à qui tu as écrit le plus récemment (pour « Récents » dans Écrire)
+    const top = all.slice().sort((a, b) => b.count - a.count).slice(0, n), seen = new Set(top.map(x => x.email));
+    all.filter(x => x.lastSent && !seen.has(x.email)).sort((a, b) => b.lastSent - a.lastSent).slice(0, 40).forEach(x => top.push(x));
+    return { items: top };
   },
   'POST /ai/event': async (q, b) => aiCall('Tu repères un rendez-vous, une réunion, un appel ou un événement daté proposé ou confirmé dans un mail adressé à Samuel. Date du jour : ' + (b.today || '') + '. Réponds UNIQUEMENT en JSON {"found":true|false,"title":"titre court, 6 mots max","start":"AAAA-MM-JJTHH:MM","end":"AAAA-MM-JJTHH:MM ou null","allDay":true|false,"location":"lieu ou visio ou vide","note":"une phrase de contexte"}. Si aucune date ou heure précise n’est proposée, found=false. Si seule la date est connue, allDay=true. Durée par défaut 1 h.', 'Objet : ' + (b.subject || '') + '\nDe : ' + (b.from || '') + '\n\n' + String(b.text || '').slice(0, 6000), 400),
   'GET /tasks': async () => ({ tasks: S.tasks || [] }),

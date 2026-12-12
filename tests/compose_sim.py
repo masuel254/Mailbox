@@ -6,7 +6,7 @@ from playwright.async_api import async_playwright
 G = open(os.path.join(os.path.dirname(__file__), 'fake_google.js')).read()
 SET = "const _s=JSON.parse(localStorage.getItem('ml.settings'));Object.assign(_s,{relayUrl:'http://localhost:8899',relayToken:'s',freeEmail:'testuser',myName:'Samuel'});localStorage.setItem('ml.settings',JSON.stringify(_s));localStorage.setItem('ml.tipGestures','true');"
 # carnet connu (comme après une première synchro des contacts)
-BOOK = "localStorage.setItem('ml.gcontacts', JSON.stringify({at: Date.now(), list: [{name:'Claire Martin',emails:['claire@ami.fr'],count:40,last:Date.now()},{name:'Thomas',emails:['thomas@x.fr'],count:25,last:Date.now()},{name:'Élodie Durand',emails:['elodie@y.fr'],count:3},{name:'Newsletter',emails:['noreply@shop.fr'],count:90}]}));"
+BOOK = "localStorage.setItem('ml.gcontacts', JSON.stringify({at: Date.now(), list: [{name:'Claire Martin',emails:['claire@ami.fr'],count:40,last:Date.now(),ls:Date.now(),lsE:'claire@ami.fr'},{name:'Thomas',emails:['thomas@x.fr'],count:25,last:Date.now(),ls:Date.now()-1000,lsE:'thomas@x.fr'},{name:'Élodie Durand',emails:['elodie@y.fr'],count:3},{name:'Newsletter',emails:['noreply@shop.fr'],count:90}]}));"
 fails = []
 def check(c, w): print(('ok   ' if c else 'ÉCHEC ') + w); c or fails.append(w)
 async def main():
@@ -17,7 +17,7 @@ async def main():
         await pg.goto('http://localhost:8765/#/compose'); await pg.wait_for_timeout(2500)
         await pg.focus('#c-to-in'); await pg.wait_for_timeout(600)
         fav = await pg.evaluate("[...document.querySelectorAll('.asug .rp:not(.rp-more)')].map(b => b.lastChild.textContent.trim())")
-        check(fav[:2] == ['Claire', 'Thomas'] and 'noreply' not in ' '.join(fav), f'champ vide : contacts récents proposés {fav}')
+        check(fav == ['Claire', 'Thomas'], f'champ vide : seulement les personnes à qui tu as écrit {fav}')
         await pg.screenshot(path='/tmp/c1.png')
         await pg.click('.asug .rp[data-i="0"]'); await pg.wait_for_timeout(300)
         v = await pg.evaluate("$('#c-to').value"); check('claire@ami.fr' in v, 'un toucher ajoute Claire : ' + v)

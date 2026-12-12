@@ -523,13 +523,14 @@ function rememberRecent(addrs) {
   LS.set('recentTo', cur.slice(0, 40));
 }
 function recentPeople(list, skip, n) {
-  const out = [], seen = new Set(skip || []), byE = new Map();
+  // seulement les personnes à qui TU as écrit, de la plus récente à la plus ancienne (plus de « fréquents » pour compléter)
+  const out = [], seen = new Set([...(skip || [])].map(mailKey)), byE = new Map();
   list.forEach(p => (p.emails || []).forEach(e => byE.set(e, p)));
-  const add = (e, name) => { e = String(e || '').toLowerCase(); if (!e || seen.has(e) || isMe(e) || bulkAddr(e)) return; seen.add(e); out.push({ e, name: name || (byE.get(e) || {}).name || '' }); };
-  LS.get('recentTo', []).forEach(r => add(r.e, r.name));
-  const sentAny = list.some(p => p.sent);
-  list.filter(p => (p.last || 0) && (!sentAny || p.sent)).sort((a, b) => (b.last || 0) - (a.last || 0)).forEach(p => add((p.emails || [])[0], p.name));
-  frequentContacts(list, null, n).forEach(f => add(f.e, f.name));
+  const add = (e, name) => { e = String(e || '').toLowerCase(); const k = mailKey(e); if (!e || seen.has(k) || isMe(e) || bulkAddr(e)) return; seen.add(k); out.push({ e, name: name || (byE.get(e) || {}).name || '' }); };
+  const cand = [];
+  LS.get('recentTo', []).forEach(r => cand.push({ e: r.e, name: r.name, at: r.at || 0 }));
+  list.filter(p => p.ls).forEach(p => cand.push({ e: p.lsE || (p.emails || [])[0], name: p.name, at: p.ls }));
+  cand.sort((a, b) => b.at - a.at).forEach(c => add(c.e, c.name));
   return out.slice(0, n);
 }
 // Contacts les plus utiles : souvent écrits et récemment
