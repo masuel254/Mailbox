@@ -66,6 +66,8 @@ function renderSettings() {
     <section class="card" id="s-dbx"><p class="fhint">Chargement…</p></section></details>
     <details class="set" data-set="mapsc" ${relayOn() ? '' : 'hidden'}><summary><span class="set-t">Raccourci Google Maps</span><span class="set-s">Lieu → MailBox</span><span class="chev" aria-hidden="true"></span></summary>
     <section class="card" id="s-mapsc"></section></details>
+    <details class="set" data-set="sharesc" ${relayOn() ? '' : 'hidden'}><summary><span class="set-t">Envoyer avec MailBox</span><span class="set-s">Partager un fichier</span><span class="chev" aria-hidden="true"></span></summary>
+    <section class="card" id="s-sharesc"></section></details>
     <details class="set" data-set="badge" ${relayOn() ? 'hidden' : ''}><summary><span class="set-t">Pastille sur l'icône</span><span class="chev" aria-hidden="true"></span></summary>
     <section class="card" ${relayOn() ? 'hidden' : ''}>
       <p>Affiche le nombre de mails non lus sur l'icône de l'appli. iOS exige pour cela l'autorisation des notifications, et l'appli doit être installée sur l'écran d'accueil.</p>
@@ -138,7 +140,7 @@ function renderSettings() {
     if (relayOn() && relayGmailOn()) { try { await rapi('/prefs', { method: 'POST', body: { primaryOnly: settings.primaryOnly } }); } catch (er) { toast('Relais : ' + er.message); } }
     toast(settings.primaryOnly ? 'Réception : Principal seulement' : 'Réception complète'); setTimeout(updateBadge, 2500);
   };
-  if (relayOn()) { fillDropbox(); fillMapsShortcut(); }
+  if (relayOn()) { fillDropbox(); fillMapsShortcut(); fillShareShortcut(); }
 }
 
 // Réglages › Raccourci Google Maps : mode d'emploi pour créer le raccourci iOS qui envoie un lieu à MailBox (une seule fois)
@@ -156,6 +158,23 @@ function fillMapsShortcut() {
       <li>Essai : dans Google Maps, touche un lieu › <b>Partager</b> › <b>Lieu → MailBox</b> (la 1re fois, <b>Autoriser</b>). Reviens dans MailBox.</li>
     </ol>`;
   $$('#s-mapsc [data-cp]').forEach(b => b.onclick = () => { try { navigator.clipboard.writeText(b.dataset.cp === 'u' ? url : auth); toast(b.dataset.cp === 'u' ? 'Adresse copiée' : 'En-tête copié'); } catch (e) { toast('Copie impossible'); } });
+}
+
+// Réglages › Envoyer avec MailBox : un fichier de l'iPhone (Fichiers, Photos, une autre app) part en pièce jointe d'un nouveau mail
+function fillShareShortcut() {
+  const box = $('#s-sharesc'); if (!box) return;
+  const url = settings.relayUrl.replace(/\/$/, '') + '/share/file', auth = 'Bearer ' + settings.relayToken;
+  box.innerHTML = `<p>iPhone ne laisse pas une appli web apparaître toute seule dans la feuille de partage. Avec ce raccourci, <b>Partager › Envoyer avec MailBox</b> fonctionne depuis Fichiers, Photos ou n’importe quelle app : en ouvrant MailBox, le fichier est proposé en pièce jointe d’un nouveau mail. À créer une seule fois dans l’app <b>Raccourcis</b> :</p>
+    <ol class="dbx-steps">
+      <li>Ouvre <b>Raccourcis</b>, touche <b>+</b>, puis touche le nom en haut et appelle-le <b>Envoyer avec MailBox</b>.</li>
+      <li>Touche <b>ⓘ</b> en bas et active <b>Afficher dans la feuille de partage</b>. Pour ce qu’il reçoit, garde seulement <b>Fichiers</b>, <b>Images</b> et <b>PDF</b>.</li>
+      <li>Ajoute l’action <b>Obtenir le contenu de l’URL</b>. À la place de « URL », colle :<div class="dbx-uri"><code>${esc(url)}</code><button class="btn" style="height:36px;flex:none" data-cp="u">Copier</button></div></li>
+      <li>Touche la flèche <b>›</b> de l’action. <b>Méthode</b> : POST. <b>En-têtes</b> : clé <b>Authorization</b>, valeur à coller :<div class="dbx-uri"><code>Bearer ••••••••</code><button class="btn" style="height:36px;flex:none" data-cp="a">Copier</button></div><span class="fhint">C’est ton code d’accès au relais : ne partage jamais ce raccourci.</span></li>
+      <li><b>Corps de la requête</b> : Formulaire. Ajoute un champ de type <b>Fichier</b>, clé <b>file</b>, valeur : la variable <b>Entrée du raccourci</b>.</li>
+      <li>Ajoute l’action <b>Afficher la notification</b> avec « Fichier envoyé à MailBox ».</li>
+      <li>Essai : dans Fichiers, appui long sur un PDF › <b>Partager</b> › <b>Envoyer avec MailBox</b>. Ouvre MailBox : le fichier t’attend.</li>
+    </ol>`;
+  $$('#s-sharesc [data-cp]').forEach(b => b.onclick = () => { try { navigator.clipboard.writeText(b.dataset.cp === 'u' ? url : auth); toast(b.dataset.cp === 'u' ? 'Adresse copiée' : 'En-tête copié'); } catch (e) { toast('Copie impossible'); } });
 }
 
 // Réglages › Dropbox : état de la connexion, ou mode d'emploi pour créer l'appli Dropbox (2 minutes, une seule fois)

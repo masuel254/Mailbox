@@ -611,7 +611,7 @@ async function renderLabels() {
     const blk = g.find(isBlk) || f.find(isBlk);
     const sub = freeOn() ? 'Gmail + Free' : 'Gmail';
     return `<h2 class="sec">Entretien</h2><div class="vtiles">`
-      + `<a class="vtile" href="#/list/DRAFT">${ICON.pen}<b>Brouillons</b><small>Gmail</small></a>`
+      + `<a class="vtile" href="#/drafts">${ICON.pen}<b>Brouillons${draftList().length ? ' · ' + draftList().length : ''}</b><small>Mails pas encore envoyés</small></a>`
       + (LS.get('outboxN', 0) ? `<a class="vtile" href="#/outbox">${ICON.send}<b>À envoyer · ${LS.get('outboxN', 0)}</b><small>Sans réseau</small></a>` : '')
       + `<a class="vtile" href="#/menage">${ICON.spark}<b>Ménage IA</b><small>Virer les pubs</small></a>`
       + `<a class="vtile" href="#/blocked">${ICON.userx}<b>Bloqués</b><small>Expéditeurs</small></a>`

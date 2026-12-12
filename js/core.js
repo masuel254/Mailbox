@@ -2,8 +2,8 @@
    Le code est découpé par domaine ; les fichiers sont chargés dans l'ordre de index.html et partagent la même portée. */
 'use strict';
 
-const APP_VERSION = '4.32.1';
-const APP_DATE = '11/12/2026';
+const APP_VERSION = '4.33.0';
+const APP_DATE = '12/12/2026';
 
 const SCOPE = 'https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.settings.basic';
 const BLOCK_LABEL = 'Indésirables';
@@ -370,8 +370,9 @@ function route() {
   exitSelect(true);
   document.body.classList.toggle('no-tabbar', view === 'thread' || view === 'compose' || view === 'free');
   const lk = parts[1] === 'UNREAD' ? 'INBOX' : (parts[1] || 'INBOX');
-  $$('#tabbar a').forEach(a => { const on = a.dataset.tab === (view === 'list' ? (lk === 'INBOX' || lk === 'SENT' ? 'INBOX' : 'labels') : ['waiting', 'tasks', 'scheduled', 'outbox', 'blocked', 'menage'].includes(view) ? 'labels' : view === 'today' ? 'INBOX' : view === 'bdays' ? 'agenda' : ['guide', 'settings'].includes(view) ? 'INBOX' : view); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $$('#tabbar a').forEach(a => { const on = a.dataset.tab === (view === 'list' ? (lk === 'INBOX' || lk === 'SENT' ? 'INBOX' : 'labels') : ['waiting', 'tasks', 'scheduled', 'outbox', 'blocked', 'menage', 'drafts'].includes(view) ? 'labels' : view === 'today' ? 'INBOX' : view === 'bdays' ? 'agenda' : ['guide', 'settings'].includes(view) ? 'INBOX' : view); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   $('#view').scrollTop = 0;
+  try { paintDraftBadge(); } catch (e) {}
   if (!settings.clientId && !relayGmailOn() && view !== 'settings') return renderWelcome();
   if (view === 'thread') return renderThread(decodeURIComponent(parts[1]));
   if (view === 'free') return renderFree(decodeURIComponent(parts[1]), +parts[2]);
@@ -382,6 +383,7 @@ function route() {
   if (view === 'tasks') return renderTasks();
   if (view === 'scheduled') return renderScheduled();
   if (view === 'outbox') return renderOutbox();
+  if (view === 'drafts') return renderDrafts();
   if (view === 'menage') return renderMenage();
   if (view === 'blocked') { $('#view').innerHTML = `<div class="top"><a class="back" href="#/labels">${ICON.back}Dossiers</a></div><h1 class="thread-title">Expéditeurs bloqués</h1><p class="fhint">Leurs mails vont directement dans Indésirables. « Débloquer » les laisse de nouveau arriver dans la réception.</p><section class="card" id="s-blocked"><p>Chargement…</p></section>${freeOn() ? '<h2 class="sec-h" style="margin:22px 4px 6px">Toujours acceptés (Free)</h2><p class="fhint">L’antispam de Free classe parfois à tort des mails en indésirables. Ceux de ces expéditeurs sont remis dans ta réception automatiquement.</p><section class="card" id="s-allow"><p>Chargement…</p></section>' : ''}`; if (freeOn()) renderAllow($('#s-allow')); return renderBlocked($('#s-blocked')); }
   if (view === 'today') return renderToday();

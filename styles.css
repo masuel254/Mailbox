@@ -921,3 +921,32 @@ html,body{overscroll-behavior-y:none}
 .c-quote span{transition:transform .2s}
 .c-quote[aria-expanded="true"] span{transform:rotate(90deg)}
 .c-qbox{margin:4px 4px 8px;padding:10px 12px;border-left:3px solid var(--line2);color:var(--muted);font-size:.9rem;line-height:1.5;white-space:pre-wrap;max-height:50vh;overflow:auto}
+
+/* 4.33.0 : destinataires récents toujours visibles sous « À » */
+.sugg.sugg-fav{align-items:center}
+.sugg-k{flex:none;font-size:.68rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding:0 4px 0 2px;writing-mode:horizontal-tb}
+
+/* 4.33.0 : écran Brouillons, pastille sur Écrire */
+#tabbar .compose-btn{position:relative}
+#badge-drafts{position:absolute;top:2px;left:calc(50% + 8px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent-fill);color:#1a1a1a;font:700 .68rem/18px -apple-system,system-ui,sans-serif;font-style:normal;text-align:center}
+.dr-new{height:40px;padding:0 14px;display:inline-flex;align-items:center;gap:6px}
+.dr-new svg{width:18px;height:18px}
+.dr-list{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.dr-row{display:flex;align-items:stretch;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.dr-open{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;text-align:left;background:none;border:none;color:var(--text);padding:12px 14px;cursor:pointer}
+.dr-top{display:flex;justify-content:space-between;gap:8px}.dr-top b{font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dr-top small{color:var(--muted);flex:none;font-size:.8rem}
+.dr-subj{font-weight:600;font-size:.92rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dr-body{color:var(--muted);font-size:.86rem;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.dr-kind{align-self:flex-start;margin-top:4px;font-size:.72rem;color:var(--accent);border:1px solid var(--line2);border-radius:8px;padding:1px 8px}
+.dr-del{flex:none;width:54px;border:none;border-left:1px solid var(--line);background:none;color:var(--danger,#e5534b);font-size:1.1rem;cursor:pointer}
+.dr-del svg{width:20px;height:20px}
+.dr-gmail{display:block;margin:18px 4px;color:var(--muted)}
+.dr-bar{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:10px 14px;border-radius:12px;border:1px dashed var(--line2);color:var(--text);text-decoration:none;font-size:.9rem}
+.dr-bar svg{width:18px;height:18px;color:var(--accent)}.dr-bar span{flex:1}.dr-bar b{color:var(--accent);font-weight:600}
+
+/* 4.33.0 : fichier partagé depuis l'iPhone */
+.sh-files{display:flex;flex-direction:column;gap:8px;margin:12px 0 16px}
+.sh-f{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.sh-f svg{width:20px;height:20px;flex:none;color:var(--accent)}.sh-f span{display:flex;flex-direction:column;min-width:0}
+.sh-f b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sh-f small{color:var(--muted)}
+#sh-go svg{width:18px;height:18px}

@@ -75,6 +75,47 @@ function body(req) {
   });
 }
 
+function rawBody(req) {
+  return new Promise((ok, ko) => {
+    let n = 0; const chunks = [];
+    req.on('data', c => { n += c.length; if (n > 30 * 1024 * 1024) { ko(Object.assign(new Error('fichier trop gros (30 Mo maximum)'), { code: 413 })); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => ok(Buffer.concat(chunks)));
+    req.on('error', ko);
+  });
+}
+const SHARE_DIR = path.join(C.dataDir, 'share');
+function shareClean() {
+  S.shareFiles = (S.shareFiles || []).filter(f => { const keep = Date.now() - f.at < 2 * 3600e3; if (!keep) { try { fs.unlinkSync(path.join(SHARE_DIR, f.id)); } catch (e) {} } return keep; });
+}
+// Formulaire (multipart) envoyé par Raccourcis, ou fichier brut (nom dans ?name=)
+function shareFileIn(buf, ct, q) {
+  const files = [];
+  const bnd = (/boundary=("?)([^";]+)\1/i.exec(ct) || [])[2];
+  if (/multipart\/form-data/i.test(ct) && bnd) {
+    const sep = Buffer.from('--' + bnd); let i = buf.indexOf(sep);
+    while (i >= 0) {
+      const next = buf.indexOf(sep, i + sep.length); if (next < 0) break;
+      const part = buf.subarray(i + sep.length + 2, next - 2), he = part.indexOf('\r\n\r\n');
+      if (he > 0) {
+        const head = part.subarray(0, he).toString('utf8'), data = part.subarray(he + 4);
+        const fn = (/filename\*=UTF-8''([^;\r\n]+)/i.exec(head) || [])[1], fn2 = (/filename="([^"]*)"/i.exec(head) || [])[1];
+        const name = fn ? decodeURIComponent(fn) : fn2;
+        if (name !== undefined && data.length) files.push({ name: name || 'fichier', mime: ((/content-type:\s*([^\r\n;]+)/i.exec(head) || [])[1] || 'application/octet-stream').trim(), data });
+      }
+      i = next;
+    }
+  } else if (buf.length) files.push({ name: String(q.get('name') || 'fichier').slice(0, 200), mime: (ct.split(';')[0] || 'application/octet-stream').trim(), data: buf });
+  if (!files.length) throw Object.assign(new Error('aucun fichier reçu : partage un fichier vers le raccourci'), { code: 400 });
+  fs.mkdirSync(SHARE_DIR, { recursive: true }); shareClean();
+  files.forEach(f => {
+    const id = crypto.randomBytes(9).toString('hex');
+    fs.writeFileSync(path.join(SHARE_DIR, id), enc(f.data.toString('base64')));
+    S.shareFiles.push({ id, name: f.name.replace(/[\/\\]/g, '_').slice(0, 200), mime: f.mime, size: f.data.length, at: Date.now() });
+  });
+  S.shareFiles = S.shareFiles.slice(-10); save(); log('Fichier partagé reçu (' + files.length + ')');
+  return { ok: true, message: files.length > 1 ? files.length + ' fichiers envoyés à MailBox : ouvre MailBox' : 'Fichier envoyé à MailBox : ouvre MailBox' };
+}
+
 /* ---------- Gmail ---------- */
 let gTok = null;
 const oauthStates = new Map();
@@ -991,7 +1032,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.31.3';
+const RELAY_V = '4.33.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -2211,6 +2252,16 @@ const routes = {
     S.shareLoc = { at: Date.now(), url, title }; save(); log('Lieu partagé reçu');
     return { ok: true, message: 'Lieu envoyé à MailBox' };
   },
+  'GET /share/files': async () => { shareClean(); return { items: (S.shareFiles || []).map(f => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, at: f.at })) }; },
+  'GET /share/file': async q => {
+    const f = (S.shareFiles || []).find(x => x.id === q.get('id')); if (!f) throw Object.assign(new Error('fichier expiré'), { code: 404 });
+    return { name: f.name, mime: f.mime, size: f.size, data: dec(fs.readFileSync(path.join(SHARE_DIR, f.id), 'utf8')) };
+  },
+  'POST /share/drop': async (q, b) => {
+    const ids = new Set([].concat(b.ids || b.id || []));
+    S.shareFiles = (S.shareFiles || []).filter(f => { if (!ids.has(f.id)) return true; try { fs.unlinkSync(path.join(SHARE_DIR, f.id)); } catch (e) {} return false; });
+    save(); return { ok: true };
+  },
   'GET /share/loc': async () => {
     const x = S.shareLoc; if (!x) return { item: null };
     S.shareLoc = null; save();
@@ -2427,6 +2478,11 @@ const server = http.createServer(async (req, res) => {
       try { const a = await dbx('users/get_current_account'); S.dropbox.name = (a.name && a.name.display_name) || ''; S.dropbox.email = a.email || ''; } catch (e) {}
       save(); log('Dropbox relié');
       return redirect(res, C.appUrl + '#/settings?dbx=ok');
+    }
+    // Raccourci iOS « Envoyer avec MailBox » : un fichier partagé depuis l'iPhone est gardé 2 h, l'appli le reprend en pièce jointe
+    if (req.method === 'POST' && u.pathname === '/share/file') {
+      if (!authed(req, q)) return send(res, 401, { error: 'code d’accès invalide' });
+      return send(res, 200, shareFileIn(await rawBody(req), req.headers['content-type'] || '', q));
     }
     const h = routes[req.method + ' ' + u.pathname];
     if (!h) return send(res, 404, { error: 'introuvable' });

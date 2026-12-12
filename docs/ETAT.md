@@ -42,6 +42,11 @@
 ## Dernières versions
 
 
+- **4.33.0** (relais modifié) :
+  - Brouillons : écran `#/drafts` (`renderDrafts`, `draftList`), pastille sur Écrire (`#badge-drafts`), tuile Dossiers › Brouillons (avant : lien vers les brouillons Gmail, que MailBox n'utilise pas), bandeau « n brouillons en cours » dans Écrire. Chaque nouveau mail a son brouillon (`d=` dans l'adresse) ; une réponse se rouvre via sa conversation (`state.resumeDraft`). Pièces jointes non gardées dans les brouillons.
+  - Destinataires récents toujours visibles sous « À » (`recentPeople`, `rememberRecent` à l'envoi, LS `recentTo`).
+  - Partage de fichiers : iOS ne met pas une PWA dans la feuille de partage. Raccourci « Envoyer avec MailBox » (guide dans Réglages) → `POST /share/file` (multipart, 30 Mo, gardé 2 h chiffré dans `/data/share`) ; l'appli propose le fichier à l'ouverture (`checkSharedFiles`) puis l'ajoute en pièce jointe. Test `drafts_sim.py`.
+  - À faire avec Samuel : créer le raccourci sur son iPhone, guidé par ses captures.
 - **4.32.1** : conversation, le message le plus récent en haut (ouvert), les plus anciens en dessous. Test `thread2_sim.py` adapté.
 - **4.32.0** : choix A de Samuel. Les mails s'ouvrent dans leur mise en page d'origine (`settings.readable` à false, migration unique `layoutA`), passée en sombre comme Gmail (filtre invert + hue-rotate, images ré-inversées) et réduite à la largeur de l'écran (`fitWidth`, zoom mini 0,45). Mode lisible toujours dispo en bas du mail et dans Réglages. Test `layout_sim.py`. À confirmer sur le mail Alamo : ses images n'apparaissaient pas encore en 4.31.7.
 - **4.31.8** : Répondre / Relancer : l'ancien mail n'est plus dans la zone de texte. Il est replié sous « Message d'origine » (`quote`, `#c-quote`, `#c-qbox`), nettoyé (`cleanQuoted` : restes [cid:…], descriptions d'images Outlook, lignes vides) et ajouté au texte à l'envoi. Transfert nettoyé aussi.

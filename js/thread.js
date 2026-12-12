@@ -102,6 +102,7 @@ async function renderThread(id) {
   $('#r-reply').onclick = () => openCompose(mineLast ? 'relance' : 'reply', last);
   $('#r-all').onclick = () => openCompose('all', last);
   $('#r-fwd').onclick = () => openCompose('fwd', last);
+  if (state.resumeDraft) { const md = state.resumeDraft; state.resumeDraft = null; setTimeout(() => openCompose(md, last), 0); }
   $('#t-archive').onclick = () => threadAction(id, { removeLabelIds: ['INBOX'] }, 'Archivé', true);
  { const ut = $('#t-untrash'); if (ut) ut.onclick = async () => {
     ut.disabled = true;
@@ -202,6 +203,8 @@ async function renderFree(folder, uid) {
   $('#r-reply').onclick = () => openCompose(fMine ? 'relance' : 'reply', null, m);
   $('#r-all').onclick = () => openCompose('all', null, m);
   $('#r-fwd').onclick = () => openCompose('fwd', null, m);
+  // rouvert depuis l'écran Brouillons : la réponse en cours revient toute seule
+  if (state.resumeDraft) { const md = state.resumeDraft; state.resumeDraft = null; openCompose(md, null, m); }
 }
 /* Désabonnement (en-tête List-Unsubscribe) : un clic si l'expéditeur le permet, sinon mail de désinscription ou page web */
 // Envoi de la demande de désabonnement : lien « un clic » via le relais, sinon mail, sinon page web de l'expéditeur

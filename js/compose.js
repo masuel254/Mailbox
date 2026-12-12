@@ -24,6 +24,9 @@ function plainOf(m) {
 function renderCompose(params) {
   const src = state.composeFrom || {};
   const mode = params.get('mode') || 'new';
+  // Nouveau mail : chaque brouillon a son propre numéro (plusieurs brouillons possibles en même temps)
+  let dId = params.get('d');
+  if (mode === 'new' && !dId) { dId = 'n' + Date.now(); try { params.set('d', dId); history.replaceState(history.state, '', '#/compose?' + params.toString()); } catch (e) {} }
   const m = src.m;
   const fm = src.fm;
   let to = src.to || '', cc = '', subject = src.subject || '', body = '', threadId = null, inReplyTo = '', references = '', fwdAtts = [], fetchAtt = a => attData(m.id, a);
@@ -118,13 +121,16 @@ function renderCompose(params) {
       ${quote ? `<button type="button" class="c-quote" id="c-quote" aria-expanded="false">Message d’origine<span>›</span></button><div class="c-qbox" id="c-qbox" hidden>${esc(quote.replace(/^\n+/, '').replace(/^> ?/gm, ''))}</div>` : ''}
     </form>
     <p class="fhint" id="c-draft-h" style="margin:6px 4px 0"></p>`;
+  { const others = mode === 'new' ? draftList().filter(d => !d.key.endsWith(':' + dId)) : []; if (others.length) { const bar = document.createElement('a'); bar.className = 'dr-bar'; bar.href = '#/drafts'; bar.innerHTML = `${ICON.pen}<span>${others.length} brouillon${others.length > 1 ? 's' : ''} en cours</span><b>Voir ›</b>`; $('#cform').before(bar); } }
   const ta = $('#c-body');
   const added = [];
   ta.value = body;
   if ($('#c-quote')) $('#c-quote').onclick = () => { const b = $('#c-qbox'), o = b.hidden; b.hidden = !o; $('#c-quote').setAttribute('aria-expanded', String(o)); };
   // Brouillon enregistré sur l'iPhone à chaque frappe : rien n'est perdu si l'appli se ferme
-  const dKey = 'draft:' + mode + ':' + (threadId || (fm ? fm.folder + '/' + fm.uid : '') || (m ? m.id : '') || 'new');
-  const snap = () => ({ to: $('#c-to').value, cc: $('#c-cc').value, bcc: $('#c-bcc').value, subject: $('#c-subj').value, body: ta.value, from: $('#c-from') ? $('#c-from').value : 'gmail', at: Date.now() });
+  const dKey = 'draft:' + mode + ':' + (mode === 'new' ? dId : (threadId || (fm ? fm.folder + '/' + fm.uid : '') || (m ? m.id : '') || 'new'));
+  // Où rouvrir ce brouillon depuis l'écran Brouillons
+  const back = mode === 'new' ? '#/compose?mode=new&d=' + dId : m ? '#/thread/' + encodeURIComponent(m.threadId || m.id) : fm ? '#/free/' + encodeURIComponent(fm.folder) + '/' + fm.uid : '';
+  const snap = () => ({ to: $('#c-to').value, cc: $('#c-cc').value, bcc: $('#c-bcc').value, subject: $('#c-subj').value, body: ta.value, from: $('#c-from') ? $('#c-from').value : 'gmail', at: Date.now(), mode, back, orig: (m ? hdr(m, 'Subject') : fm ? fm.subject : '') || '' });
   const initial = JSON.stringify(Object.assign(snap(), { at: 0 }));
   const dirty = () => JSON.stringify(Object.assign(snap(), { at: 0 })) !== initial || added.length;
   let dT = null;
@@ -261,6 +267,17 @@ function renderCompose(params) {
     }
     drawAtts();
   };
+  // Fichiers partagés depuis l'iPhone (raccourci « Envoyer avec MailBox ») : ajoutés en pièces jointes
+  if (src.shared && src.shared.length) (async () => {
+    const ids = src.shared; src.shared = null;
+    for (const id of ids) {
+      try { const f = await rapi('/share/file?id=' + encodeURIComponent(id)); added.push({ name: f.name, mime: f.mime || 'application/octet-stream', size: f.size || 0, b64: f.data }); drawAtts(); }
+      catch (e) { toast('Fichier partagé indisponible : ' + e.message); }
+    }
+    rapi('/share/drop', { method: 'POST', body: { ids } }).catch(() => {});
+    if (!$('#c-subj').value.trim() && added.length === 1) $('#c-subj').value = added[0].name.replace(/\.[a-z0-9]{2,5}$/i, '');
+    saveDraft();
+  })();
   $('#send').onclick = async () => {
     const addrs = s => splitAddrs($(s).value).join(', ');
     const o = { to: addrs('#c-to'), cc: addrs('#c-cc'), bcc: addrs('#c-bcc'), subject: $('#c-subj').value, body: ta.value.replace(/\s+$/, '') + quote, inReplyTo, references, msgId, readReceipt: $('#c-read').checked, dsn: $('#c-dsn').checked, firstAt: Date.now() };
@@ -294,7 +311,7 @@ function renderCompose(params) {
       let sent = null;
       if (viaFree) sent = await rapi('/free/send', { method: 'POST', body: { to: o.to, cc: o.cc, bcc: o.bcc, subject: o.subject, text: o.body, inReplyTo: o.inReplyTo, references: o.references, attachments: o.attachments, msgId, readReceipt: o.readReceipt, dsn: o.dsn } });
       else sent = await gmailSend(o, threadId);
-      dropDraft();
+      dropDraft(); rememberRecent([o.to, o.cc, o.bcc].join(','));
       if (follow) rapi('/follow', { method: 'POST', body: { acc: viaFree ? 'free' : 'gmail', days: follow, sentAt: Date.now(), to: parseAddr(splitAddrs(o.to)[0] || '').name || toEmail, toEmail, subject: o.subject, threadId: sent && sent.threadId, messageId: sent && sent.id && viaFree ? sent.id : null } }).then(() => toast('Je te préviens si pas de réponse sous ' + follow + ' jours')).catch(e => toast('Rappel non enregistré : ' + e.message));
       Object.keys(state.lists).forEach(k => delete state.lists[k]);
       state.composeFrom = null;
@@ -331,12 +348,12 @@ function addrSuggest(input, onPick) {
     const parts = input.value.split(/[,;]/), cur = nz(parts[parts.length - 1].trim());
     const got = new Set(parts.slice(0, -1).map(x => (parseAddr(x).email || '').toLowerCase()));
     const res = [];
-    // Champ vide : tes contacts les plus fréquents, à toucher directement
+    // Champ vide : les personnes à qui tu as écrit récemment, toujours visibles sous « À », à toucher directement
     if (!cur) {
-      const fav = frequentContacts(await pool(), got, 8);
-      box.hidden = !fav.length || document.activeElement !== input;
+      const fav = recentPeople(await pool(), got, 10);
+      box.hidden = !fav.length || (input.id !== 'c-to' && document.activeElement !== input) || (input.id === 'c-to' && got.size > 0 && document.activeElement !== input);
       box.className = 'sugg sugg-fav';
-      box.innerHTML = fav.map((r, i) => `<button type="button" data-i="${i}"><span class="av">${esc(initials(r.name || r.e))}</span><b>${esc(firstName(r.name || r.e))}</b></button>`).join('');
+      box.innerHTML = '<span class="sugg-k">Récents</span>' + fav.map((r, i) => `<button type="button" data-i="${i}"><span class="av">${esc(initials(r.name || r.e))}</span><b>${esc(firstName(r.name || r.e))}</b></button>`).join('');
       bindPick(fav.map(r => ({ p: { name: r.name }, e: r.e })));
       return;
     }
@@ -357,10 +374,30 @@ function addrSuggest(input, onPick) {
   };
   input.addEventListener('input', draw);
   input.addEventListener('focus', draw);
-  input.addEventListener('blur', () => setTimeout(() => { box.hidden = true; }, 200));
+  if (input.id === 'c-to') draw();
+  input.addEventListener('blur', () => setTimeout(() => { if (input.id === 'c-to' && !input.value.trim()) draw(); else box.hidden = true; }, 200));
 }
 const fmtRecipient = (name, e) => name && name !== e ? '"' + String(name).replace(/"/g, '') + '" <' + e + '>' : e;
 const firstName = n => { n = String(n || ''); return n.includes('@') ? n.split('@')[0] : n.split(/\s+/)[0]; };
+// Personnes récentes : d'abord celles à qui tu viens d'écrire depuis MailBox, puis les plus récentes d'après le relais
+function rememberRecent(addrs) {
+  const now = Date.now(), cur = LS.get('recentTo', []);
+  splitAddrs(addrs || '').map(parseAddr).filter(a => a.email && !isMe(a.email)).reverse().forEach(a => {
+    const e = a.email.toLowerCase(); const i = cur.findIndex(x => x.e === e); if (i >= 0) cur.splice(i, 1);
+    cur.unshift({ e, name: a.name && a.name !== a.email ? a.name : '', at: now });
+  });
+  LS.set('recentTo', cur.slice(0, 40));
+}
+function recentPeople(list, skip, n) {
+  const out = [], seen = new Set(skip || []), byE = new Map();
+  list.forEach(p => (p.emails || []).forEach(e => byE.set(e, p)));
+  const add = (e, name) => { e = String(e || '').toLowerCase(); if (!e || seen.has(e) || isMe(e) || bulkAddr(e)) return; seen.add(e); out.push({ e, name: name || (byE.get(e) || {}).name || '' }); };
+  LS.get('recentTo', []).forEach(r => add(r.e, r.name));
+  const sentAny = list.some(p => p.sent);
+  list.filter(p => (p.last || 0) && (!sentAny || p.sent)).sort((a, b) => (b.last || 0) - (a.last || 0)).forEach(p => add((p.emails || [])[0], p.name));
+  frequentContacts(list, null, n).forEach(f => add(f.e, f.name));
+  return out.slice(0, n);
+}
 // Contacts les plus utiles : souvent écrits et récemment
 // Les gens à qui tu écris (d'après tes envois) passent avant ceux qui t'écrivent : une newsletter ne remonte plus
 function frequentContacts(list, skip, n) {
@@ -475,3 +512,68 @@ function cleanQuoted(t) {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
+
+/* ---------- Brouillons : tout ce qui a été commencé et pas envoyé (gardé sur l'iPhone) ---------- */
+function draftList() {
+  const out = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i); if (!k || !k.startsWith('ml.draft:')) continue;
+      const v = LS.get(k.slice(3), null);
+      if (!v || !v.at) continue;
+      if (Date.now() - v.at > 30 * 864e5) { LS.del(k.slice(3)); continue; }
+      const [, mode, ...rest] = k.slice(3).split(':'), id = rest.join(':');
+      // anciens brouillons (avant 4.33) : on retrouve d'où ils viennent avec leur clé
+      const back = v.back || (mode === 'new' ? '#/compose?mode=new&d=' + id : id.includes('/') ? '#/free/' + encodeURIComponent(id.slice(0, id.lastIndexOf('/'))) + '/' + id.slice(id.lastIndexOf('/') + 1) : '#/thread/' + encodeURIComponent(id));
+      if (!String(v.body || '').trim() && !String(v.subject || '').trim() && !String(v.to || '').trim()) continue;
+      out.push(Object.assign({}, v, { key: k.slice(3), mode: v.mode || mode, back }));
+    }
+  } catch (e) {}
+  return out.sort((a, b) => b.at - a.at);
+}
+function paintDraftBadge() { const b = $('#badge-drafts'); if (!b) return; const n = draftList().length; b.hidden = !n; b.textContent = n || ''; }
+function openDraft(d) {
+  if (d.mode === 'new') { state.composeFrom = null; location.hash = d.back; return; }
+  state.resumeDraft = d.mode; location.hash = d.back;
+}
+function renderDrafts() {
+  const list = draftList();
+  const kind = { new: 'Nouveau mail', reply: 'Réponse', all: 'Réponse à tous', fwd: 'Transfert', relance: 'Relance' };
+  const when = t => { const d = new Date(t), today = new Date().toDateString() === d.toDateString(); return today ? 'aujourd’hui ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }); };
+  $('#view').innerHTML = `<div class="top"><a class="back" href="#/labels">${ICON.back}Dossiers</a><a class="btn primary dr-new" href="#/compose">${ICON.pen}Écrire</a></div>
+    <h1 class="thread-title">Brouillons</h1>
+    <p class="fhint">Les mails commencés et pas encore envoyés. Ils se gardent tout seuls pendant que tu écris, 30 jours sur cet iPhone. Touche un brouillon pour le reprendre.</p>
+    ${list.length ? `<div class="dr-list">${list.map((d, i) => `<div class="dr-row"><button type="button" class="dr-open" data-i="${i}">
+      <span class="dr-top"><b>${esc(splitAddrs(d.to || '').map(a => { const p = parseAddr(a); return firstName(p.name || p.email); }).join(', ') || 'Sans destinataire')}</b><small>${esc(when(d.at))}</small></span>
+      <span class="dr-subj">${esc(d.subject || d.orig || '(sans objet)')}</span>
+      <span class="dr-body">${esc(String(d.body || '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Pas encore de texte')}</span>
+      <span class="dr-kind">${esc(kind[d.mode] || 'Brouillon')}</span></button>
+      <button type="button" class="dr-del" data-del="${i}" aria-label="Supprimer ce brouillon">${ICON.trash || '✕'}</button></div>`).join('')}</div>`
+      : '<div class="empty">Aucun brouillon. Quand tu commences un mail sans l’envoyer, il arrive ici.</div>'}
+    <a class="linkish dr-gmail" href="#/list/DRAFT">Voir aussi les brouillons faits dans Gmail ›</a>`;
+  $$('.dr-open').forEach(b => b.onclick = () => openDraft(list[+b.dataset.i]));
+  $$('.dr-del').forEach(b => b.onclick = async () => { const d = list[+b.dataset.del]; if (!(await askConfirm('Supprimer ce brouillon ?', 'Supprimer'))) return; LS.del(d.key); paintDraftBadge(); toast('Brouillon supprimé'); renderDrafts(); });
+}
+
+/* Fichier partagé depuis une autre app de l'iPhone : proposé dès que MailBox s'ouvre */
+let shareBusy = false;
+async function checkSharedFiles() {
+  if (shareBusy || !relayOn() || !navigator.onLine || document.visibilityState !== 'visible') return;
+  shareBusy = true;
+  try {
+    const r = await rapi('/share/files'); const seen = new Set(LS.get('shareSeen', []));
+    const items = (r.items || []).filter(f => !seen.has(f.id));
+    if (!items.length) return;
+    LS.set('shareSeen', [...seen, ...items.map(f => f.id)].slice(-50));
+    const kb = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko';
+    openSheet(`<span class="grip"></span><h2>${items.length > 1 ? items.length + ' fichiers reçus' : 'Fichier reçu'}</h2>
+      <p class="fhint">Partagé depuis ton iPhone avec « Envoyer avec MailBox ».</p>
+      <div class="sh-files">${items.map(f => `<div class="sh-f">${ICON.clip}<span><b>${esc(f.name)}</b><small>${kb(f.size || 0)}</small></span></div>`).join('')}</div>
+      <button class="btn primary" id="sh-go" style="width:100%">${ICON.pen}Écrire un mail avec</button>
+      <button class="btn" id="sh-later" style="width:100%;margin-top:8px">Plus tard</button>`);
+    $('#sh-go').onclick = () => { closeSheet(); state.composeFrom = { mode: 'new', shared: items.map(f => f.id) }; location.hash = '#/compose?mode=new&t=' + Date.now(); };
+    $('#sh-later').onclick = () => { closeSheet(); toast('Le fichier reste disponible 2 h : Réglages › Envoyer avec MailBox'); LS.set('shareSeen', LS.get('shareSeen', []).filter(id => !items.some(f => f.id === id))); };
+  } catch (e) {} finally { shareBusy = false; }
+}
+setTimeout(checkSharedFiles, 1500);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(checkSharedFiles, 800); });
