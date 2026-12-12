@@ -30,6 +30,8 @@ function renderCompose(params) {
   const m = src.m;
   const fm = src.fm;
   let to = src.to || '', cc = '', subject = src.subject || '', body = '', threadId = null, inReplyTo = '', references = '', fwdAtts = [], fetchAtt = a => attData(m.id, a);
+  const gd = src.gdraft || null;
+  if (gd) { to = gd.to || ''; cc = gd.cc || ''; subject = gd.subject || ''; body = gd.body || ''; threadId = gd.threadId || null; inReplyTo = gd.inReplyTo || ''; references = gd.references || ''; }
   // Réponse : l'ancien mail n'est plus dans la zone de texte, il est replié dessous et ajouté à l'envoi
   let quote = '';
   if (fm && mode !== 'new') {
@@ -83,7 +85,7 @@ function renderCompose(params) {
   // Signature (Réglages) : ajoutée au-dessus de la citation
   const sigOf = a => String((a === 'free' ? settings.sigFree : settings.sigGmail) || '').trim();
   const startAcc = fm ? 'free' : 'gmail';
-  if (sigOf(startAcc) && !src.prefill) body = '\n\n' + sigOf(startAcc) + body;
+  if (sigOf(startAcc) && !src.prefill && !gd) body = '\n\n' + sigOf(startAcc) + body;
   const title = mode === 'fwd' ? 'Transférer' : mode === 'new' ? 'Nouveau message' : mode === 'relance' ? 'Relancer' : 'Répondre';
   $('#view').innerHTML = `
     <div class="top c-stick ${settings.ai ? 'c-top3' : ''}"><a class="back" href="#" id="back" aria-label="Fermer (le brouillon est gardé)">${ICON.back}Fermer</a><h1 style="text-align:center;font-size:1.1rem">${esc(title)}</h1><span style="display:flex;gap:8px;align-items:center"><button type="button" class="c-optb" id="c-opt" aria-label="Options d’envoi" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="bd" id="c-optn" hidden></span></button>${settings.ai ? `<button type="button" class="c-optb c-aib" id="c-ai" aria-label="Rédiger avec l’IA" aria-expanded="false">${ICON.spark}</button>` : ''}<button class="btn primary" id="send" style="height:44px">${ICON.send}Envoyer</button></span></div>
@@ -117,6 +119,7 @@ function renderCompose(params) {
       <div class="row att-row"><button type="button" class="btn" id="c-att">${ICON.clip}Joindre une photo ou un fichier</button><input type="file" id="c-file" multiple hidden></div>
       <div class="att-list" id="c-atts" hidden></div>
       <label for="c-body" class="sr">Message</label>
+      <div class="c-fmt" id="c-fmt" role="toolbar" aria-label="Mise en forme"><button type="button" data-cmd="bold" aria-label="Gras"><b>G</b></button><button type="button" data-cmd="italic" aria-label="Italique"><i>I</i></button><button type="button" data-cmd="insertUnorderedList" aria-label="Liste à puces">• Liste</button><button type="button" data-cmd="link" aria-label="Lien">🔗 Lien</button><button type="button" data-cmd="tpl" aria-label="Modèles">📄 Modèles</button></div>
       <textarea id="c-body"></textarea>
       ${quote ? `<button type="button" class="c-quote" id="c-quote" aria-expanded="false">Message d’origine<span>›</span></button><div class="c-qbox" id="c-qbox" hidden>${esc(quote.replace(/^\n+/, '').replace(/^> ?/gm, ''))}</div>` : ''}
     </form>
@@ -130,10 +133,10 @@ function renderCompose(params) {
       const one = others.length === 1, d0 = others[0];
       const what = one ? '« ' + (d0.subject || d0.orig || String(d0.body || '').trim().slice(0, 40) || 'sans objet') + ' »' : 'les ' + others.length + ' brouillons';
       if (!(await askConfirm('Supprimer ' + what + ' ?', 'Supprimer'))) return;
-      others.forEach(d => LS.del(d.key)); bar.remove(); paintDraftBadge(); toast(one ? 'Brouillon supprimé' : 'Brouillons supprimés');
+      others.forEach(d => { LS.del(d.key); if (d.gid) api('drafts/' + d.gid, { method: 'DELETE' }).catch(() => {}); }); bar.remove(); paintDraftBadge(); toast(one ? 'Brouillon supprimé' : 'Brouillons supprimés');
     };
   } }
-  const ta = $('#c-body');
+  const ta = richBody($('#c-body'));
   const added = [];
   ta.value = body;
   if ($('#c-quote')) $('#c-quote').onclick = () => { const b = $('#c-qbox'), o = b.hidden; b.hidden = !o; $('#c-quote').setAttribute('aria-expanded', String(o)); };
@@ -141,20 +144,43 @@ function renderCompose(params) {
   const dKey = 'draft:' + mode + ':' + (mode === 'new' ? dId : (threadId || (fm ? fm.folder + '/' + fm.uid : '') || (m ? m.id : '') || 'new'));
   // Où rouvrir ce brouillon depuis l'écran Brouillons
   const back = mode === 'new' ? '#/compose?mode=new&d=' + dId : m ? '#/thread/' + encodeURIComponent(m.threadId || m.id) : fm ? '#/free/' + encodeURIComponent(fm.folder) + '/' + fm.uid : '';
-  const snap = () => ({ to: $('#c-to').value, cc: $('#c-cc').value, bcc: $('#c-bcc').value, subject: $('#c-subj').value, body: ta.value, from: $('#c-from') ? $('#c-from').value : 'gmail', at: Date.now(), mode, back, orig: (m ? hdr(m, 'Subject') : fm ? fm.subject : '') || '' });
+  const gDraft = { id: (gd && gd.id) || null, busy: false };
+  const snap = () => ({ to: $('#c-to').value, cc: $('#c-cc').value, bcc: $('#c-bcc').value, subject: $('#c-subj').value, body: ta.value, from: $('#c-from') ? $('#c-from').value : 'gmail', at: Date.now(), mode, back, gid: gDraft.id, gthread: threadId, irt: inReplyTo, refs: references, orig: (m ? hdr(m, 'Subject') : fm ? fm.subject : '') || '' });
   const initial = JSON.stringify(Object.assign(snap(), { at: 0 }));
   const dirty = () => JSON.stringify(Object.assign(snap(), { at: 0 })) !== initial || added.length;
   let dT = null;
   const saveDraft = () => { clearTimeout(dT); dT = setTimeout(() => { if (!dirty()) return; LS.set(dKey, snap()); const h = $('#c-draft-h'); if (h) h.textContent = 'Brouillon enregistré à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }, 700); };
-  const dropDraft = () => { clearTimeout(dT); LS.del(dKey); };
-  const old = LS.get(dKey, null);
+  const dropDraft = () => { clearTimeout(dT); clearTimeout(gT); LS.del(dKey); if (gDraft.id) { const id = gDraft.id; gDraft.id = null; api('drafts/' + id, { method: 'DELETE' }).catch(() => {}); } };
+  // Brouillon aussi chez Gmail (retrouvé sur l'ordinateur), quelques secondes après la dernière frappe ; pièces jointes comprises jusqu'à 8 Mo
+  let gT = null;
+  const gBuild = () => {
+    if (!document.body.contains(ta) || ($('#c-from') && $('#c-from').value === 'free') || !dirty()) return null;
+    const attSize = added.reduce((n, a) => n + (a.b64 || '').length, 0);
+    const o = { to: splitAddrs($('#c-to').value).join(', '), cc: splitAddrs($('#c-cc').value).join(', '), bcc: splitAddrs($('#c-bcc').value).join(', '), subject: $('#c-subj').value, body: plainOfRich(ta.value).replace(/\s+$/, '') + quote, html: ta.html() + quoteHtml(quote), inReplyTo, references };
+    if (added.length && attSize < 11e6) o.attachments = added.map(a => ({ name: a.name, mime: a.mime, b64: a.b64 }));
+    return Object.assign({ raw: buildRaw(o) }, threadId ? { threadId } : {});
+  };
+  const gUpload = async message => {
+    if (gDraft.busy) { gDraft.next = message; return; }
+    gDraft.busy = true;
+    try {
+      if (gDraft.id) { try { await api('drafts/' + gDraft.id, { method: 'PUT', body: { id: gDraft.id, message } }); } catch (e) { if (/404|not found/i.test(e.message)) gDraft.id = null; else throw e; } }
+      if (!gDraft.id) { const r = await api('drafts', { method: 'POST', body: { message } }); gDraft.id = r && r.id; }
+      const cur = LS.get(dKey, null); if (cur) { cur.gid = gDraft.id; LS.set(dKey, cur); }
+    } catch (e) {} finally { gDraft.busy = false; if (gDraft.next) { const n = gDraft.next; gDraft.next = null; gUpload(n); } }
+  };
+  const gSync = () => { clearTimeout(gT); gT = setTimeout(() => { const msg = gBuild(); if (msg) gUpload(msg); }, 4000); };
+  const gFlush = () => { clearTimeout(gT); const msg = gBuild(); if (msg) gUpload(msg); };
+  const old = gd ? null : LS.get(dKey, null);
   if (old && Date.now() - old.at < 14 * 864e5 && (old.body !== body || old.to !== to)) {
     $('#c-to').value = old.to || ''; $('#c-cc').value = old.cc || ''; $('#c-bcc').value = old.bcc || ''; $('#c-subj').value = old.subject || ''; ta.value = old.body || ''; if (quote) { const qi = ta.value.search(/\n*(Le [^\n]* a écrit|Mon message du [^\n]*) :\n>/); if (qi >= 0) ta.value = ta.value.slice(0, qi); }
 
     if (old.from && $('#c-from')) $('#c-from').value = old.from;
+    if (old.gid) gDraft.id = old.gid;
     toast('Brouillon du ' + new Date(old.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' restauré', { label: 'Repartir de zéro', run: () => { dropDraft(); renderCompose(params); } });
   }
   ['#c-to', '#c-cc', '#c-bcc', '#c-subj'].forEach(s => $(s).addEventListener('input', saveDraft)); ta.addEventListener('input', saveDraft);
+  ['#c-to', '#c-cc', '#c-bcc', '#c-subj'].forEach(s => $(s).addEventListener('input', gSync)); ta.addEventListener('input', gSync);
   // Changer d'expéditeur échange la signature
   if ($('#c-from')) $('#c-from').onchange = e => { const a = e.target.value, b = a === 'free' ? 'gmail' : 'free'; if (sigOf(b) && ta.value.includes(sigOf(b))) ta.value = ta.value.replace(sigOf(b), sigOf(a)); else if (sigOf(a) && !ta.value.includes(sigOf(a))) { const qi = ta.value.search(/\n\nLe .* a écrit :\n|\n\n---------- Message transféré/); ta.value = qi >= 0 ? ta.value.slice(0, qi) + '\n\n' + sigOf(a) + ta.value.slice(qi) : ta.value.replace(/\s*$/, '') + '\n\n' + sigOf(a); } saveDraft(); };
   ['#c-to', '#c-cc', '#c-bcc'].forEach(s => addrSuggest($(s), saveDraft));
@@ -178,7 +204,7 @@ function renderCompose(params) {
   ta.addEventListener('input', grow); grow();
   setTimeout(() => { if (!to) $('#c-to').focus(); else { ta.focus(); ta.setSelectionRange(0, 0); } }, 50);
   // Retour : le brouillon reste enregistré (pas de question), avec un « Supprimer » dans le bandeau
-  $('#back').onclick = e => { e.preventDefault(); if (dirty()) { clearTimeout(dT); LS.set(dKey, snap()); toast('Brouillon enregistré', { label: 'Supprimer', run: () => { dropDraft(); toast('Brouillon supprimé'); } }); } else dropDraft(); goBack(); };
+  $('#back').onclick = e => { e.preventDefault(); if (dirty()) { clearTimeout(dT); LS.set(dKey, snap()); gFlush(); toast('Brouillon enregistré', { label: 'Supprimer', run: () => { dropDraft(); toast('Brouillon supprimé'); } }); } else dropDraft(); goBack(); };
   $('#c-book').onclick = () => contactPicker($('#c-to'), saveDraft);
   // Copie / copie cachée : chacune son bouton, bien nommée
   // Copie / copie cachée : une ligne résumé (initiales de chacun, même replié) ; un appui ouvre, un second referme
@@ -292,7 +318,7 @@ function renderCompose(params) {
   })();
   $('#send').onclick = async () => {
     const addrs = s => splitAddrs($(s).value).join(', ');
-    const o = { to: addrs('#c-to'), cc: addrs('#c-cc'), bcc: addrs('#c-bcc'), subject: $('#c-subj').value, body: ta.value.replace(/\s+$/, '') + quote, inReplyTo, references, msgId, readReceipt: $('#c-read').checked, dsn: $('#c-dsn').checked, firstAt: Date.now() };
+    const o = { to: addrs('#c-to'), cc: addrs('#c-cc'), bcc: addrs('#c-bcc'), subject: $('#c-subj').value, body: plainOfRich(ta.value).replace(/\s+$/, '') + quote, html: ta.html() + quoteHtml(quote), inReplyTo, references, msgId, readReceipt: $('#c-read').checked, dsn: $('#c-dsn').checked, firstAt: Date.now() };
     if (!o.to && !o.cc && !o.bcc) { toast('Ajoute un destinataire'); $('#c-to').focus(); return; }
     const bad = splitAddrs([o.to, o.cc, o.bcc].join(',')).map(a => parseAddr(a).email).filter(e => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
     if (bad.length) { toast('Adresse invalide : ' + bad[0]); return; }
@@ -306,7 +332,7 @@ function renderCompose(params) {
         const atts = (fwdAtts.length ? await Promise.all(fwdAtts.map(async a => ({ name: a.name, mime: a.mime, b64: await fetchAtt(a) }))) : []).concat(added.map(a => ({ name: a.name, mime: a.mime, b64: a.b64 })));
         const oo = Object.assign({}, o, atts.length ? { attachments: atts } : {});
         await rapi('/schedule', { method: 'POST', body: Object.assign({ acc: viaFreeX ? 'free' : 'gmail', at: laterAt, to: o.to, toEmail, subject: o.subject, followDays: follow },
-          viaFreeX ? { free: { to: o.to, cc: o.cc, bcc: o.bcc, subject: o.subject, text: o.body, inReplyTo: o.inReplyTo, references: o.references, attachments: oo.attachments, msgId, readReceipt: o.readReceipt, dsn: o.dsn } } : { raw: buildRaw(oo), threadId }) });
+          viaFreeX ? { free: { to: o.to, cc: o.cc, bcc: o.bcc, subject: o.subject, text: o.body, html: o.html, inReplyTo: o.inReplyTo, references: o.references, attachments: oo.attachments, msgId, readReceipt: o.readReceipt, dsn: o.dsn } } : { raw: buildRaw(oo), threadId }) });
         dropDraft(); state.composeFrom = null;
         toast('Programmé pour le ' + new Date(laterAt).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' }) + ' à ' + new Date(laterAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), { label: 'Voir', run: () => { location.hash = '#/scheduled'; } });
         goBack();
@@ -322,7 +348,7 @@ function renderCompose(params) {
       if (!o.attachments.length) delete o.attachments;
       const viaFree = $('#c-from') && $('#c-from').value === 'free';
       let sent = null;
-      if (viaFree) sent = await rapi('/free/send', { method: 'POST', body: { to: o.to, cc: o.cc, bcc: o.bcc, subject: o.subject, text: o.body, inReplyTo: o.inReplyTo, references: o.references, attachments: o.attachments, msgId, readReceipt: o.readReceipt, dsn: o.dsn } });
+      if (viaFree) sent = await rapi('/free/send', { method: 'POST', body: { to: o.to, cc: o.cc, bcc: o.bcc, subject: o.subject, text: o.body, html: o.html, inReplyTo: o.inReplyTo, references: o.references, attachments: o.attachments, msgId, readReceipt: o.readReceipt, dsn: o.dsn } });
       else sent = await gmailSend(o, threadId);
       dropDraft(); rememberRecent([o.to, o.cc, o.bcc].join(','));
       if (!viaFree && relayOn()) rapi('/contacts/seen', { method: 'POST', body: { addrs: [o.to, o.cc, o.bcc].filter(Boolean).join(', '), sent: true } }).catch(() => {});
@@ -564,7 +590,9 @@ function buildMime(o) {
   if (o.readReceipt && settings.email) h.push('Disposition-Notification-To: ' + settings.email);
   if (o.inReplyTo) { h.push('In-Reply-To: ' + o.inReplyTo); h.push('References: ' + (o.references || o.inReplyTo)); }
   h.push('MIME-Version: 1.0');
-  const textPart = ['Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', wrap76(utf8B64(o.body || ''))].join('\r\n');
+  let textPart = ['Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', wrap76(utf8B64(o.body || ''))].join('\r\n');
+  // mise en forme (gras, listes, liens) : version HTML à côté du texte simple
+  if (o.html) { const ab = 'alt_' + Math.random().toString(36).slice(2); textPart = ['Content-Type: multipart/alternative; boundary="' + ab + '"', '', '--' + ab, textPart, '--' + ab, ['Content-Type: text/html; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', wrap76(utf8B64('<div dir="ltr" style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:15px">' + o.html + '</div>'))].join('\r\n'), '--' + ab + '--'].join('\r\n'); }
   let msg;
   if (o.attachments && o.attachments.length) {
     const b = 'ml_' + Math.random().toString(36).slice(2);
@@ -629,9 +657,26 @@ function renderDrafts() {
       <span class="dr-kind">${esc(kind[d.mode] || 'Brouillon')}</span></button>
       <button type="button" class="dr-del" data-del="${i}" aria-label="Supprimer ce brouillon">${ICON.trash || '✕'}</button></div>`).join('')}</div>`
       : '<div class="empty">Aucun brouillon. Quand tu commences un mail sans l’envoyer, il arrive ici.</div>'}
-    <a class="linkish dr-gmail" href="#/list/DRAFT">Voir aussi les brouillons faits dans Gmail ›</a>`;
+    <div id="dr-gm"></div>`;
   $$('.dr-open').forEach(b => b.onclick = () => openDraft(list[+b.dataset.i]));
-  $$('.dr-del').forEach(b => b.onclick = async () => { const d = list[+b.dataset.del]; if (!(await askConfirm('Supprimer ce brouillon ?', 'Supprimer'))) return; LS.del(d.key); paintDraftBadge(); toast('Brouillon supprimé'); renderDrafts(); });
+  // Brouillons commencés dans Gmail (ordinateur, appli Gmail) : listés ici et repris dans MailBox
+  (async () => {
+    const box = $('#dr-gm'); if (!box) return;
+    let ids = [];
+    try { ids = (((await api('drafts?maxResults=25')) || {}).drafts || []).map(d => d.id); } catch (e) { return; }
+    const known = new Set(list.map(d => d.gid).filter(Boolean)); ids = ids.filter(id => !known.has(id));
+    if (!ids.length || !$('#dr-gm')) return;
+    const ds = (await pool(ids, 4, id => api('drafts/' + id + '?format=full').catch(() => null))).filter(Boolean);
+    const rows = ds.map(d => { const m = d.message || {}, acc = { html: null, text: null, att: [] }; walkParts(m.payload || {}, acc); return { id: d.id, m, to: hdr(m, 'To'), cc: hdr(m, 'Cc'), subject: hdr(m, 'Subject'), body: (acc.text != null ? acc.text : htmlText(acc.html || '')).replace(/\r/g, '').trim(), at: +m.internalDate || 0, att: acc.att.filter(a => a.name).length }; });
+    if (!rows.length || !$('#dr-gm')) return;
+    box.innerHTML = '<div class="sh-k" style="padding:16px 4px 4px">Commencés dans Gmail</div><div class="dr-list">' + rows.map((d, i) => `<div class="dr-row"><button type="button" class="dr-open" data-g="${i}">
+      <span class="dr-top"><b>${esc(splitAddrs(d.to || '').map(a => { const p = parseAddr(a); return firstName(p.name || p.email); }).join(', ') || 'Sans destinataire')}</b><small>${esc(d.at ? new Date(d.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '')}</small></span>
+      <span class="dr-subj">${esc(d.subject || '(sans objet)')}</span><span class="dr-body">${esc(d.body.replace(/\s+/g, ' ').slice(0, 120) || 'Pas encore de texte')}</span>
+      <span class="dr-kind gm">Gmail${d.att ? ' · 📎 ' + d.att : ''}</span></button><button type="button" class="dr-del" data-gx="${i}" aria-label="Supprimer ce brouillon">${ICON.trash}</button></div>`).join('') + '</div>';
+    $$('[data-g]', box).forEach(b => b.onclick = () => { const d = rows[+b.dataset.g]; state.composeFrom = { mode: 'new', gdraft: { id: d.id, to: d.to, cc: d.cc, subject: d.subject, body: d.body, threadId: d.m.threadId && d.m.threadId !== d.m.id ? d.m.threadId : null, inReplyTo: hdr(d.m, 'In-Reply-To'), references: hdr(d.m, 'References') } }; location.hash = '#/compose?mode=new&d=g' + d.id; });
+    $$('[data-gx]', box).forEach(b => b.onclick = async () => { const d = rows[+b.dataset.gx]; if (!(await askConfirm('Supprimer ce brouillon Gmail ?', 'Supprimer'))) return; try { await api('drafts/' + d.id, { method: 'DELETE' }); toast('Brouillon supprimé'); renderDrafts(); } catch (e) { toast('Suppression impossible : ' + e.message); } });
+  })();
+  $$('.dr-del').forEach(b => b.onclick = async () => { const d = list[+b.dataset.del]; if (!(await askConfirm('Supprimer ce brouillon ?', 'Supprimer'))) return; LS.del(d.key); if (d.gid) api('drafts/' + d.gid, { method: 'DELETE' }).catch(() => {}); if (d.gmailOnly) api('drafts/' + d.gmailOnly, { method: 'DELETE' }).catch(() => {}); paintDraftBadge(); toast('Brouillon supprimé'); renderDrafts(); });
 }
 
 /* Fichier partagé depuis une autre app de l'iPhone : proposé dès que MailBox s'ouvre */
@@ -666,4 +711,92 @@ async function openSharedCompose() {
   if (!items.length) { toast('Le fichier a déjà été repris ou a expiré (2 h)'); location.replace('#/compose'); return; }
   state.composeFrom = { mode: 'new', shared: items.map(f => f.id) };
   location.replace('#/compose?mode=new&t=' + Date.now());
+}
+
+/* ---------- Vague 3 (4.37) : mise en forme du texte ----------
+   Le champ du message devient éditable avec gras, italique, listes et liens (comme Gmail).
+   Sa propriété value garde un texte simple balisé (**gras**, _italique_, « • » pour les listes, « texte (lien) »)
+   pour que brouillons, IA, signature et citation continuent de fonctionner sans changement. */
+function richBody(old) {
+  const ed = document.createElement('div');
+  ed.id = old.id; ed.className = 'c-rich'; ed.contentEditable = 'true'; ed.setAttribute('role', 'textbox'); ed.setAttribute('aria-multiline', 'true'); ed.dataset.ph = 'Ton message';
+  old.replaceWith(ed);
+  const escH = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const inline = t => escH(t).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])_([^_\n]+)_(?=[\s.,;:!?)]|$)/g, '$1<i>$2</i>').replace(/([^\s(]+[^\n(]*?) \((https?:\/\/[^\s)]+)\)/g, (m0, a, u) => '<a href="' + u + '">' + a + '</a>');
+  const toHtml = txt => {
+    const lines = String(txt || '').split('\n'); let h = '', ul = false;
+    lines.forEach(l => { const m = /^\s*[•\-\*] (.*)$/.exec(l); if (m) { if (!ul) { h += '<ul>'; ul = true; } h += '<li>' + inline(m[1]) + '</li>'; return; } if (ul) { h += '</ul>'; ul = false; } h += '<div>' + (l ? inline(l) : '<br>') + '</div>'; });
+    if (ul) h += '</ul>'; return h;
+  };
+  const toTxt = node => {
+    let out = '';
+    const walk = (n, inLi) => n.childNodes.forEach(c => {
+      if (c.nodeType === 3) { out += c.nodeValue.replace(/ /g, ' '); return; }
+      if (c.nodeType !== 1) return;
+      const t = c.tagName;
+      if (t === 'BR') { out += '\n'; return; }
+      if (t === 'B' || t === 'STRONG') { const x = c.textContent; if (x.trim()) out += '**' + x + '**'; return; }
+      if (t === 'I' || t === 'EM') { const x = c.textContent; if (x.trim()) out += '_' + x + '_'; return; }
+      if (t === 'A') { const x = c.textContent, u = c.getAttribute('href') || ''; out += x && u && x !== u ? x + ' (' + u + ')' : (x || u); return; }
+      if (t === 'LI') { if (out && !out.endsWith('\n')) out += '\n'; out += '• '; walk(c, true); out += '\n'; return; }
+      if (t === 'UL' || t === 'OL') { if (out && !out.endsWith('\n')) out += '\n'; walk(c); return; }
+      if (t === 'DIV' || t === 'P') { if (out && !out.endsWith('\n')) out += '\n'; walk(c); if (!out.endsWith('\n')) out += '\n'; return; }
+      walk(c);
+    });
+    walk(node); return out.replace(/\n$/, '');
+  };
+  Object.defineProperty(ed, 'value', { configurable: true, get() { return toTxt(ed); }, set(v) { ed.innerHTML = v ? toHtml(v) : ''; } });
+  ed.value = old.value || '';
+  // HTML propre pour l'envoi (balises simples seulement)
+  ed.html = () => { const d = document.createElement('div'); d.innerHTML = toHtml(toTxt(ed)); return d.innerHTML; };
+  ed.setSelectionRange = (a) => { try { const r = document.createRange(), sel = getSelection(); r.selectNodeContents(ed); r.collapse(a === 0); sel.removeAllRanges(); sel.addRange(r); } catch (e) {} };
+  // coller : texte simple (pas les couleurs et polices d'une autre appli)
+  ed.addEventListener('paste', e => { const t = (e.clipboardData || window.clipboardData).getData('text/plain'); if (t == null) return; e.preventDefault(); document.execCommand('insertText', false, t); });
+  setTimeout(() => {
+    const bar = document.getElementById('c-fmt'); if (!bar) return;
+    bar.querySelectorAll('[data-cmd]').forEach(b => {
+      b.onpointerdown = ev => ev.preventDefault();   // garde la sélection dans le message
+      b.onclick = async () => {
+        const c = b.dataset.cmd;
+        if (c === 'tpl') return templateSheet(ed);
+        if (document.activeElement !== ed) ed.focus();
+        if (c === 'link') {
+          const sel = getSelection(), txt = sel ? String(sel) : '';
+          const u = prompt('Adresse du lien', 'https://'); if (!u || !/^https?:\/\/\S+/.test(u.trim())) return;
+          if (txt) document.execCommand('createLink', false, u.trim()); else document.execCommand('insertHTML', false, '<a href="' + u.trim().replace(/"/g, '') + '">' + escH(u.trim()) + '</a>&nbsp;');
+        } else document.execCommand(c, false, null);
+        ed.dispatchEvent(new Event('input'));
+      };
+    });
+  }, 0);
+  return ed;
+}
+const plainOfRich = t => String(t || '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/(^|[\s(])_([^_\n]+)_(?=[\s.,;:!?)]|$)/g, '$1$2');
+function quoteHtml(q) {
+  if (!q) return '';
+  const lines = String(q).replace(/^\n+/, '').split('\n'), head = lines.shift() || '';
+  const esc2 = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return '<br><div style="color:#555">' + esc2(head) + '</div><blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex;color:#555">' + lines.map(l => esc2(l.replace(/^> ?/, ''))).join('<br>') + '</blockquote>';
+}
+
+/* Modèles : textes enregistrés pour les messages qui reviennent souvent */
+function templateSheet(ed) {
+  const list = LS.get('templates', []);
+  openSheet(`<span class="grip"></span><h2>📄 Mes modèles</h2>
+    ${list.length ? `<div class="tpl-list">${list.map((t, i) => `<div class="dr-row"><button type="button" class="dr-open" data-t="${i}"><span class="dr-top"><b>${esc(t.name)}</b></span><span class="dr-body">${esc(plainOfRich(t.text).replace(/\s+/g, ' ').slice(0, 110))}</span></button><button type="button" class="dr-del" data-x="${i}" aria-label="Supprimer le modèle">${ICON.trash}</button></div>`).join('')}</div>` : '<p class="fhint">Aucun modèle pour l’instant. Écris un message type, puis enregistre-le ici pour le réutiliser en un toucher.</p>'}
+    <label class="f" style="margin-top:12px">Enregistrer le message actuel comme modèle<input id="tpl-name" placeholder="Nom du modèle, ex. Envoi de documents" autocomplete="off"></label>
+    <button class="btn primary" id="tpl-save" style="width:100%">Enregistrer comme modèle</button>`);
+  $$('[data-t]').forEach(b => b.onclick = () => {
+    const t = list[+b.dataset.t]; closeSheet();
+    const cur = ed.value, sig = (cur.match(/\n\n--[\s\S]*$/) || [''])[0];
+    ed.value = (cur.replace(sig, '').trim() ? cur.replace(sig, '').replace(/\s+$/, '') + '\n\n' : '') + t.text + sig;
+    ed.dispatchEvent(new Event('input')); ed.focus(); toast('Modèle « ' + t.name + ' » inséré');
+  });
+  $$('[data-x]').forEach(b => b.onclick = async () => { const t = list[+b.dataset.x]; if (!(await askConfirm('Supprimer le modèle « ' + t.name + ' » ?', 'Supprimer'))) return; list.splice(+b.dataset.x, 1); LS.set('templates', list); templateSheet(ed); });
+  $('#tpl-save').onclick = () => {
+    const name = $('#tpl-name').value.trim(), text = ed.value.replace(/\n\n--[\s\S]*$/, '').trim();
+    if (!name) { toast('Donne un nom au modèle'); return; }
+    if (!text) { toast('Écris d’abord le message à garder'); return; }
+    list.push({ name, text }); LS.set('templates', list); closeSheet(); toast('Modèle « ' + name + ' » enregistré');
+  };
 }

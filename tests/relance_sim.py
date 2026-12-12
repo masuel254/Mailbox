@@ -17,7 +17,7 @@ async def main():
         await pg.goto('http://localhost:8765/#/thread/t2'); await pg.wait_for_timeout(1500)
         check((await pg.text_content('#r-reply')).strip() == 'Relancer', 'Gmail envoyé : bouton Relancer')
         await pg.click('#r-reply'); await pg.wait_for_timeout(1200)
-        to = await pg.evaluate("$('#c-to').value"); subj = await pg.input_value('#c-subj'); body = await pg.input_value('#c-body')
+        to = await pg.evaluate("$('#c-to').value"); subj = await pg.input_value('#c-subj'); body = await pg.evaluate("$('#c-body').value")
         check('j@ex.fr' in to, 'Gmail : même destinataire ' + to)
         check(subj.lower().startswith('re:'), 'Gmail : même objet ' + subj)
         check('Mon message du' not in body and '>' not in body, 'Gmail : zone de texte sans citation ni >')

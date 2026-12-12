@@ -26,7 +26,7 @@ async def main():
         check(await pg.evaluate("!looksFrench('Hi Samuel, thank you for your reservation. Please follow the check-in instructions below on the day of your trip and you will be fine with our team.')") and await pg.evaluate("looksFrench('Bonjour, voici les documents pour votre dossier, merci de me les retourner signés avec le reste et le devis pour la cuisine.')"), 'Traduire proposé seulement pour un mail étranger')
         await pg.screenshot(path='/tmp/w1_mail.png')
         await pg.click('#qr .btn >> nth=0'); await pg.wait_for_timeout(1200)
-        check('Bien reçu, merci.' in await pg.input_value('#c-body') and '#/compose' in pg.url, 'réponse en un toucher : écran Répondre prérempli')
+        check('Bien reçu, merci.' in await pg.evaluate("$('#c-body').value") and '#/compose' in pg.url, 'réponse en un toucher : écran Répondre prérempli')
         check('Fermer' in await pg.text_content('#back'), 'Écrire : « Fermer » au lieu de « Annuler »')
         await pg.goto('http://localhost:8765/#/search/facture'); await pg.wait_for_timeout(1500)
         check(await pg.locator('.sticky-head > .s-filt button').count() == 4, 'recherche : 4 filtres rapides')

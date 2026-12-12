@@ -47,7 +47,7 @@ async def main():
         check(n == 2 and 'Devis cuisine' in t and 'Deuxième' in t, 'écran Brouillons : les deux brouillons (' + str(n) + ')')
         await pg.screenshot(path='/tmp/drafts.png')
         await pg.click('.dr-row:has-text("Devis cuisine") .dr-open'); await pg.wait_for_timeout(1200)
-        check(await pg.input_value('#c-subj') == 'Devis cuisine' and 'voici ma demande' in await pg.input_value('#c-body'), 'brouillon repris tel quel')
+        check(await pg.input_value('#c-subj') == 'Devis cuisine' and 'voici ma demande' in await pg.evaluate("$('#c-body').value"), 'brouillon repris tel quel')
         await pg.goto(APP + '/#/labels'); await pg.wait_for_timeout(1000)
         check('Brouillons · 2' in await pg.text_content('#view'), 'tuile Dossiers › Brouillons · 2')
         # 2b. carnet complet du relais : quelqu'un absent des contacts, trouvé en tapant le début du prénom

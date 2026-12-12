@@ -662,7 +662,7 @@ function freeSend(o) {
 }
 async function freeSend1(o) {
   const from = S.free.name ? { name: S.free.name, address: S.free.user } : S.free.user;
-  const mail = { from, to: o.to || undefined, cc: o.cc || undefined, bcc: o.bcc || undefined, subject: o.subject || '', text: o.text || '',
+  const mail = { from, to: o.to || undefined, cc: o.cc || undefined, bcc: o.bcc || undefined, subject: o.subject || '', text: o.text || '', html: o.html || undefined,
     inReplyTo: o.inReplyTo || undefined, references: o.references || undefined,
     messageId: /^<[^<>\s]{6,200}>$/.test(String(o.msgId || '')) ? o.msgId : undefined,
     // accusé de lecture (le destinataire choisit de l'envoyer ou non) ; accusé de réception = DSN du serveur d'envoi
@@ -1035,7 +1035,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.36.0';
+const RELAY_V = '4.37.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */

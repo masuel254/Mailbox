@@ -1034,3 +1034,14 @@ body.hd-min .sticky-head .home-seg{display:none}
 .vac-dates input[type=date]{width:100%;min-width:0;box-sizing:border-box}
 .vac-dates .f{min-width:0}
 #va-body{min-height:150px}
+
+/* 4.37.0 : message mis en forme + barre de mise en forme + modèles */
+.c-rich{min-height:45vh;outline:none;padding:12px 2px;font-size:1rem;line-height:1.5;color:var(--text);white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text}
+.c-rich:empty:before{content:attr(data-ph);color:var(--muted)}
+.c-rich ul{margin:4px 0;padding-left:1.3em}.c-rich a{color:var(--accent)}
+.c-fmt{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none;border-bottom:1px solid var(--line)}
+.c-fmt::-webkit-scrollbar{display:none}
+.c-fmt button{flex:none;height:34px;min-width:38px;padding:0 10px;border-radius:10px;border:1px solid var(--line2);background:var(--surface);color:var(--text);font:inherit;font-size:.85rem;cursor:pointer}
+.tpl-list{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+
+.dr-kind.gm{color:var(--gmail);border-color:var(--gmail)}
