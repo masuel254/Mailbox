@@ -130,6 +130,7 @@ const GUIDE = [
     <p><b>Brouillons</b> : tout mail commencé et pas envoyé s'y range tout seul (gardé 30 jours sur l'iPhone). Le chiffre sur <b>Écrire</b> indique combien il y en a ; touche un brouillon pour le reprendre là où tu l'avais laissé.</p>
     <p><b>Destinataires</b> : touche « À » pour voir tes contacts récents sur deux lignes (« + N » pour tous les voir) ; tape quelques lettres (« rem ») pour chercher dans tous tes échanges Gmail et Free. Chaque personne choisie devient une pastille ; touche une pastille pour la retirer.</p>
     <p><b>Lire un mail</b> : les actions tiennent sur une rangée ; ✦ Résumer, ✦ Réponse IA et Traduire (proposé pour un mail en langue étrangère) sont juste en dessous. Sous le mail, « Répondre vite » prépare une réponse courte en un toucher. Plus › PDF / Imprimer pour garder un mail.</p>
+    <p><b>Pièces jointes</b> : en ouvrant un PDF ou une photo, « Enregistrer » la range dans l’app Fichiers (touche « Enregistrer dans Fichiers ») et « Imprimer » l’envoie à ton imprimante.</p>
     <p><b>Rechercher</b> : touche la loupe pour retrouver tes dernières recherches ; les filtres rapides (Pièces jointes, Non lus, Cette semaine, Ce mois-ci) s'ajoutent d'un toucher.</p>
     <p><b>Mise en forme</b> : dans Écrire, la petite barre au-dessus du message met en gras (G), en italique (I), en liste (• Liste) ou ajoute un lien. Sélectionne d’abord le mot, ou touche G puis écris.</p>
     <p><b>Modèles</b> : 📄 Modèles dans Écrire. Écris un message type, donne-lui un nom et enregistre-le ; il s’insère ensuite en un toucher.</p>

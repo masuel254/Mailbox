@@ -1061,3 +1061,17 @@ body.hd-min .sticky-head .home-seg{display:none}
 .c-ccsum .cc-ring{width:28px;height:28px;border-radius:50%;border:1px solid var(--line2);display:inline-flex;align-items:center;justify-content:center;flex:none}
 .c-ccsum .cc-ring .chev{margin:0 0 4px 0;width:8px;height:8px;border-color:var(--accent)}
 .c-ccsum .cc-ring .chev.up{margin:4px 0 0 0}
+
+/* 4.38.0 : visionneuse, Enregistrer / Imprimer / Partager */
+.fv-acts{display:flex;gap:8px;padding:8px 12px;background:var(--surface);border-bottom:1px solid var(--line)}
+.fv-acts button{flex:1;height:40px;border-radius:10px;border:1px solid var(--line2);background:var(--card);color:var(--text);font:inherit;font-size:.88rem;font-weight:650;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.fv-acts button svg{width:18px;height:18px}
+.fv-acts .fv-save{background:var(--accent-fill);color:var(--on-accent);border:none}
+#print-file{display:none}
+@media print{
+  body.printing-file *{visibility:hidden!important}
+  body.printing-file #print-file,body.printing-file #print-file *{visibility:visible!important}
+  body.printing-file #print-file{display:block!important;position:absolute;top:0;left:0;width:100%}
+  body.printing-file #print-file img{display:block;width:100%;height:auto;page-break-after:always;break-after:page}
+  body.printing-file #print-file img:last-child{page-break-after:auto;break-after:auto}
+}

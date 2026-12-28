@@ -580,12 +580,41 @@ async function shareFile(blob, name, fallbackOpen) {
 // Visionneuse plein écran (image ou PDF), avec Partager
 function fileViewer(name, inner, blob) {
   const v = document.createElement('div'); v.className = 'fviewer';
-  v.innerHTML = `<div class="fv-bar"><button class="fv-x" aria-label="Fermer">✕</button><b>${esc(name)}</b><button class="fv-share">Partager</button></div><div class="fv-body">${inner}</div>`;
+  // 4.38 : Enregistrer (dans Fichiers) et Imprimer en direct, Partager pour le reste
+  v.innerHTML = `<div class="fv-bar"><button class="fv-x" aria-label="Fermer">✕</button><b>${esc(name)}</b></div>
+    <div class="fv-acts"><button class="fv-save">⬇︎ Enregistrer</button><button class="fv-print">🖨 Imprimer</button><button class="fv-share">Partager</button></div><div class="fv-body">${inner}</div>`;
   document.body.appendChild(v); document.body.style.overflow = 'hidden';
   const close = () => { v.remove(); document.body.style.overflow = ''; window.removeEventListener('hashchange', close); };
   $('.fv-x', v).onclick = close; window.addEventListener('hashchange', close);
   $('.fv-share', v).onclick = () => shareFile(blob, name);
+  $('.fv-save', v).onclick = () => saveToFiles(blob, name);
+  $('.fv-print', v).onclick = () => printViewer(v, name);
   return v;
+}
+/* Enregistrer dans l'app Fichiers : la feuille de partage de l'iPhone s'ouvre, il reste à toucher « Enregistrer dans Fichiers » */
+async function saveToFiles(blob, name) {
+  const f = new File([blob], name, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [f] })) {
+    toast('Touche « Enregistrer dans Fichiers », puis choisis le dossier');
+    try { await navigator.share({ files: [f] }); } catch (e) { if (e.name !== 'AbortError') toast('Enregistrement impossible : ' + e.message); }
+    return;
+  }
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 120000);
+}
+/* Imprimer : les pages affichées (PDF rendu ou image) partent à l'imprimante de l'iPhone (AirPrint) ;
+   dans l'aperçu d'impression, « Partager » permet aussi de garder un PDF */
+function printViewer(v, name) {
+  const pages = [...v.querySelectorAll('.fv-body canvas.fv-page, .fv-body img')];
+  if (!pages.length) { toast('Patiente, le document se charge…'); return; }
+  let box = $('#print-file'); if (box) box.remove();
+  box = document.createElement('div'); box.id = 'print-file';
+  pages.forEach(p => { const img = document.createElement('img'); img.src = p.tagName === 'CANVAS' ? p.toDataURL('image/jpeg', 0.92) : p.src; img.alt = name; box.appendChild(img); });
+  document.body.appendChild(box); document.body.classList.add('printing-file');
+  const done = () => { document.body.classList.remove('printing-file'); box.remove(); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  const imgs = [...box.querySelectorAll('img')];
+  Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }))).then(() => setTimeout(() => { try { window.print(); } catch (e) { toast('Impression impossible ici'); } setTimeout(() => { if (document.body.classList.contains('printing-file')) done(); }, 60000); }, 200));
 }
 let pdfjsP = null;
 const loadPdfjs = () => pdfjsP || (pdfjsP = new Promise((res, rej) => {
@@ -610,7 +639,7 @@ async function pdfViewer(blob, name) {
       body.appendChild(c);
       await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
     }
-    if (doc.numPages > 60) body.insertAdjacentHTML('beforeend', '<p class="fhint" style="text-align:center">Les 60 premières pages sont affichées. « Partager » pour le document complet.</p>');
+    if (doc.numPages > 60) body.insertAdjacentHTML('beforeend', '<p class="fhint" style="text-align:center">Les 60 premières pages sont affichées (et imprimées). « Enregistrer » ou « Partager » pour le document complet.</p>');
   } catch (e) { body.innerHTML = `<div class="empty">Impossible d’afficher ce PDF ici (${esc(e.message)}). Touche « Partager » pour l’ouvrir dans une autre app.</div>`; }
 }
 

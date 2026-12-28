@@ -21,6 +21,13 @@ async def ui():
         check(await pg.locator('.msg-pic img').count() == 1, 'photo affichée en grand sous le message')
         w = await pg.evaluate("(document.querySelector('.msg-pic img')||{}).naturalWidth || 0")
         check(w == 40, 'image réellement chargée (' + str(w) + ' px)')
+        await pg.evaluate("window.print = () => { window.__printed = document.querySelectorAll('#print-file img').length; }")
+        await pg.locator('.attc').first.click(); await pg.wait_for_timeout(1500)
+        check(await pg.locator('.fviewer .fv-save').count() == 1 and await pg.locator('.fviewer .fv-print').count() == 1, 'visionneuse : boutons Enregistrer et Imprimer')
+        await pg.screenshot(path='/tmp/viewer.png')
+        await pg.click('.fviewer .fv-print'); await pg.wait_for_timeout(800)
+        check(await pg.evaluate("window.__printed") == 1, 'Imprimer : la page part à l’impression')
+        await pg.click('.fviewer .fv-x'); await pg.wait_for_timeout(300)
         uid2 = [x for x in items2 if x['subject'] == 'Signature Outlook'][0]['uid']
         await pg.goto(ns['APP'] + '#/free/Maison/' + str(uid2)); await pg.wait_for_timeout(3500)
         info = await pg.evaluate("(()=>{const h=[...document.querySelectorAll('#view *')].map(e=>e.shadowRoot).filter(Boolean)[0]; if(!h) return null; const i=h.querySelector('img'); return {src:i?i.getAttribute('src').slice(0,15):'', w:i?i.naturalWidth:0, alt:!!h.querySelector('.img-alt')}})()")
