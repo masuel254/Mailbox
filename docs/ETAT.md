@@ -44,6 +44,7 @@
 ## Dernières versions
 
 
+- **4.39.1** : anti-arnaque moins bavard : « urgent » d'un correspondant ne compte plus (seulement inconnu non vérifié + organisme imité, lien vers un autre site ou Reply-To). Contact connu aussi via le carnet du relais (`/contacts/suggest`, `sent > 0`). Ligne « Free n'a pas transmis de contrôle » quand l'en-tête manque.
 - **4.39.0** : anti-arnaque (choix A). `js/trust.js` : `trustCheck` (Authentication-Results SPF/DKIM/DMARC, nom d'organisme vs domaine officiel `TRUST_BRANDS`, Reply-To, liens trompeurs/raccourcis/punycode, mots de pression, contact connu), bandeau `#trust` sous le titre (vert/orange/rouge/gris, dépliable), adresse de l'expéditeur sous le nom (`fromAddrHTML`, domaine en gras, orange si incohérent, toucher = copier). Relais : flux OpenPhish + Phishing.Database téléchargés toutes les 12 h (`PHISH_FEEDS`), `POST /trust/check` ; `/free/message` renvoie `auth`. Test `trust_sim.py`.
 
 - **4.38.0** : visionneuse de pièces jointes (PDF, images) : boutons Enregistrer (feuille de partage iOS, « Enregistrer dans Fichiers » ; `saveToFiles`) et Imprimer (pages rendues envoyées à AirPrint ; `printViewer`, `#print-file`, CSS print), Partager gardé. Test dans `pics_sim.py`.

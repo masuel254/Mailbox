@@ -156,7 +156,7 @@ async function renderFree(folder, uid) {
   const fMine = isMe(m.from.email) || /^(sent|envoy|[ée]l[ée]ments envoy)/i.test(folder.split(/[/.]/).pop());
   let trust = null;
   if (!fMine && m.from.email) { const known = knownAddr(m.from.email), html = fixMojibake(m.html), text = fixMojibake(m.text);
-    trust = { r: trustCheck({ name: m.from.name, email: m.from.email, subject: m.subject, auth: m.auth, replyTo: m.replyTo, html, text, known }), known, html, text }; }
+    trust = { r: trustCheck({ acc: 'free', name: m.from.name, email: m.from.email, subject: m.subject, auth: m.auth, replyTo: m.replyTo, html, text, known }), known, html, text }; }
   v.innerHTML = `
     <div class="top th-top"><a class="back" href="#" id="back">${ICON.back}Retour</a><button class="icon-btn flag-btn ${m.flagged ? 'on' : ''}" id="t-flag" aria-pressed="${!!m.flagged}" aria-label="${m.flagged ? 'Ne plus suivre' : 'Suivre ce mail'}">${m.flagged ? ICON.flagOn : ICON.flag}</button>${FS_CTL}</div>
     ${senderTop(m.from.name || m.from.email, m.from.email, (m.to || '') + (m.cc ? ', ' + m.cc : ''), m.date, 1, trust ? fromAddrHTML(m.from.email, trust.r, trust.known) : '')}

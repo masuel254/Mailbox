@@ -106,6 +106,7 @@ function trustCheck(info) {
   if (au.fail) add('bad', 'Le contrôle d’authenticité a échoué : ce mail ne vient sans doute pas de ' + (dom || 'cette adresse'));
   else if (au.ok) add('ok', 'Adresse d’envoi vérifiée : le mail vient bien de ' + base);
   else if (au.known) add('warn', 'Adresse d’envoi non confirmée par le contrôle d’authenticité');
+  else add('unk', info.acc === 'free' ? 'Free n’a pas transmis de contrôle d’authenticité pour ce mail' : 'Pas de contrôle d’authenticité disponible pour ce mail');
 
   // 2. nom affiché qui imite un organisme
   const brand = TRUST_BRANDS.find(([re]) => re.test(name) || re.test(String(info.subject || '').slice(0, 80)) && re.test(name));
@@ -138,13 +139,15 @@ function trustCheck(info) {
   // 5. pression
   const body = (String(info.subject || '') + ' ' + (info.text || (info.html || '').replace(/<[^>]+>/g, ' '))).slice(0, 8000);
   const pr = body.match(PRESSURE);
-  if (pr && !au.ok) add('warn', 'Le mail met la pression (« ' + pr[0].trim() + ' »)');
+  const linkOut = links.some(l => baseDom(l.host) !== base);
+  // la pression ne compte que pour un inconnu non vérifié qui imite un organisme ou envoie vers un autre site
+  if (pr && !au.ok && !info.known && (nameHit || linkOut || rt)) add('warn', 'Le mail met la pression (« ' + pr[0].trim() + ' »)');
 
   // 6. déjà en contact
   if (info.known) add('ok', 'Tu as déjà écrit à cette adresse');
 
   const level = bad ? 'bad' : warn ? 'warn' : au.ok || info.known ? 'ok' : 'unk';
-  return { level, reasons, mismatch, dom, base, au };
+  return { level, reasons, mismatch, dom, base, au, info };
 }
 
 const TRUST_TITLE = { ok: 'Expéditeur vérifié', warn: 'À vérifier avant de cliquer', bad: 'Probablement une arnaque', unk: 'Expéditeur non vérifiable' };
@@ -182,26 +185,27 @@ function knownAddr(email) {
   return !!e && LS.get('recentTo', []).some(r => String(r.e || '').toLowerCase() === e);
 }
 
-/* Après affichage : boutons, puis contrôle des liens auprès des listes publiques (via le relais) */
+/* Après affichage : boutons, puis (via le relais) contact déjà connu et liens comparés aux listes publiques */
 function afterTrust(t) {
   wireFromAddr(); wireTrust();
-  if (!t) return;
-  const hosts = [...new Set(linksOf(t.html, t.text).map(l => l.host))].slice(0, 80);
-  if (!hosts.length) return;
-  const key = 'trust:' + hosts.slice().sort().join(',');
-  const apply = res => {
-    if (!res || !$('#trust')) return;
-    const r = t.r;
-    if ((res.listed || []).length) {
-      r.reasons.unshift({ lvl: 'bad', t: 'Lien signalé comme faux site dans les listes anti-arnaque : ' + res.listed[0] });
-      r.level = 'bad';
-    } else if (res.n) r.reasons.push({ lvl: 'ok', t: 'Aucun lien signalé dans les listes anti-arnaque (OpenPhish, Phishing.Database)' });
-    else return;
+  if (!t || typeof relayOn === 'function' && !relayOn()) return;
+  const info = t.r.info, hosts = [...new Set(linksOf(t.html, t.text).map(l => l.host))].slice(0, 80);
+  const memo = (state.trustMemo = state.trustMemo || {});
+  const cached = (k, f) => memo[k] && Date.now() - memo[k].at < 3600e3 ? Promise.resolve(memo[k].v) : f().then(v => { memo[k] = { at: Date.now(), v }; return v; }).catch(() => null);
+  const email = String(info.email || '').toLowerCase();
+  Promise.all([
+    info.known ? Promise.resolve(true) : cached('ct:' + email, () => rapi('/contacts/suggest?q=' + encodeURIComponent(email)).then(r => (r.items || []).some(x => String(x.email).toLowerCase() === email && x.sent > 0))),
+    hosts.length ? cached('ph:' + hosts.slice().sort().join(','), () => rapi('/trust/check', { method: 'POST', body: { hosts } })) : Promise.resolve(null)
+  ]).then(([known, res]) => {
+    if (!$('#trust')) return;
+    const r = known && !info.known ? trustCheck(Object.assign({}, info, { known: true })) : t.r;
+    if (res && (res.listed || []).length) { r.reasons.unshift({ lvl: 'bad', t: 'Lien signalé comme faux site dans les listes anti-arnaque : ' + res.listed[0] }); r.level = 'bad'; }
+    else if (res && res.n) r.reasons.push({ lvl: 'ok', t: 'Aucun lien signalé dans les listes anti-arnaque (OpenPhish, Phishing.Database)' });
+    if (r === t.r && !res) return;
+    t.r = r;
     const open = $('#trust').classList.contains('open');
     $('#trust').outerHTML = trustBanner(r); wireTrust();
     if (open) $('#trust .tr-head').click();
-  };
-  const memo = (state.trustMemo = state.trustMemo || {});
-  if (memo[key] && Date.now() - memo[key].at < 3600e3) return apply(memo[key].res);
-  rapi('/trust/check', { method: 'POST', body: { hosts } }).then(res => { memo[key] = { at: Date.now(), res }; apply(res); }).catch(() => {});
+    if (known && !info.known) { const a = $('.from-addr'); if (a && !$('.fa-known', a)) a.insertAdjacentHTML('beforeend', '<span class="fa-known">déjà en contact</span>'); }
+  });
 }
