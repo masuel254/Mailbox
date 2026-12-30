@@ -169,10 +169,11 @@ function trustBanner(r) {
       <span class="tr-ic" aria-hidden="true">${TRUST_ICON[r.level]}</span>
       <span class="tr-txt"><b>${TRUST_TITLE[r.level]}</b><span>${esc(first)}</span></span>
       <span class="tr-chev" aria-hidden="true">›</span></button>
-    <div class="tr-more" id="tr-more" hidden><ul>${r.reasons.map(x => `<li class="${x.lvl}"><span aria-hidden="true">${x.lvl === 'ok' ? '✓' : x.lvl === 'bad' ? '✕' : '!'}</span>${esc(x.t)}</li>`).join('') || '<li class="unk"><span aria-hidden="true">?</span>Rien à signaler, mais rien de confirmé non plus</li>'}</ul>${tips}${r.info && r.info.auth ? `<details class="tr-raw"><summary>Détail technique</summary><code>${esc(String(r.info.auth).slice(0, 600))}</code></details>` : ''}</div></div>`;
+    <div class="tr-more" id="tr-more" hidden><ul>${r.reasons.map(x => `<li class="${x.lvl}"><span aria-hidden="true">${x.lvl === 'ok' ? '✓' : x.lvl === 'bad' ? '✕' : '!'}</span>${esc(x.t)}</li>`).join('') || '<li class="unk"><span aria-hidden="true">?</span>Rien à signaler, mais rien de confirmé non plus</li>'}</ul>${tips}<button class="btn tr-ai" id="tr-ai">✦ Demander l’avis de l’IA</button><div class="tr-aiout" id="tr-aiout" aria-live="polite"></div>${r.info && r.info.auth ? `<details class="tr-raw"><summary>Détail technique</summary><code>${esc(String(r.info.auth).slice(0, 600))}</code></details>` : ''}</div></div>`;
 }
 function wireTrust(root) {
   const b = $('#trust .tr-head', root || document); if (!b) return;
+  const ai = $('#tr-ai'); if (ai) ai.onclick = () => trustAI(ai);
   b.onclick = () => { const m = $('#tr-more'), o = m.hidden; m.hidden = !o; b.setAttribute('aria-expanded', o); $('#trust').classList.toggle('open', o); };
 }
 
@@ -180,7 +181,7 @@ function wireTrust(root) {
 function fromAddrHTML(email, r, known) {
   if (!email || isMe(email)) return '';
   const [loc, d] = String(email).toLowerCase().split('@');
-  return `<button class="from-addr${r && r.mismatch ? ' warn' : ''}" data-copy="${esc(email)}" aria-label="Copier l’adresse ${esc(email)}">${esc(loc)}@<b>${esc(d || '')}</b>${known ? '<span class="fa-known">déjà en contact</span>' : ''}</button>`;
+  return `<button class="from-addr${r && r.mismatch ? ' warn' : ''}" data-copy="${esc(email)}" aria-label="Copier l’adresse ${esc(email)}"><span class="fa-loc">${esc(loc)}</span><b>@${(() => { const bd = baseDom(d), sub = (d || '').slice(0, (d || '').length - bd.length); return (sub ? (sub.length > 12 ? '…' : esc(sub)) : '') + `<span class="fa-base">${esc(bd)}</span>`; })()}</b></button>${known ? '<span class="fa-known">déjà en contact</span>' : ''}`;
 }
 function wireFromAddr(root) {
   const b = $('.from-addr', root || document); if (!b) return;
@@ -193,7 +194,7 @@ function knownAddr(email) {
 
 /* Après affichage : boutons, puis (via le relais) contact déjà connu et liens comparés aux listes publiques */
 function afterTrust(t) {
-  wireFromAddr(); wireTrust();
+  trustCur = t; wireFromAddr(); wireTrust();
   if (!t || typeof relayOn === 'function' && !relayOn()) return;
   const info = t.r.info, hosts = [...new Set(linksOf(t.html, t.text).map(l => l.host))].slice(0, 80);
   const memo = (state.trustMemo = state.trustMemo || {});
@@ -212,6 +213,25 @@ function afterTrust(t) {
     const open = $('#trust').classList.contains('open');
     $('#trust').outerHTML = trustBanner(r); wireTrust();
     if (open) $('#trust .tr-head').click();
-    if (known && !info.known) { const a = $('.from-addr'); if (a && !$('.fa-known', a)) a.insertAdjacentHTML('beforeend', '<span class="fa-known">déjà en contact</span>'); }
+    if (known && !info.known) { const a = $('.from-addr'); if (a && !$('.sender-top .fa-known')) a.insertAdjacentHTML('afterend', '<span class="fa-known">déjà en contact</span>'); }
   });
+}
+
+/* Avis de l'IA (Groq, via le relais) : seulement sur demande */
+let trustCur = null;
+async function trustAI(btn) {
+  const r = trustCur && trustCur.r, out = $('#tr-aiout'); if (!r || !out) return;
+  const i = r.info, links = [...new Set(linksOf(trustCur.html, trustCur.text).map(l => l.host + (l.shown ? ' (texte affiché : ' + l.shown + ')' : '')))].slice(0, 20);
+  const body = String(i.text || (i.html || '').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ')).replace(/\s+/g, ' ').slice(0, 6000);
+  const text = ['Nom affiché : ' + (i.name || ''), 'Adresse : ' + (i.email || ''), 'Adresse de réponse : ' + (i.replyTo || 'la même'), 'Samuel lui a déjà écrit : ' + (i.known ? 'oui' : 'non'),
+    'Contrôle d’authenticité : ' + (i.auth || 'aucun'), 'Liens vers : ' + (links.join(', ') || 'aucun'), 'Indices de l’appli : ' + r.reasons.map(x => x.t).join(' | '),
+    'Objet : ' + (i.subject || ''), 'Texte : ' + body].join('\n');
+  btn.disabled = true; btn.textContent = '✦ Analyse en cours…';
+  try {
+    const a = await rapi('/ai/trust', { method: 'POST', body: { text } });
+    const v = { sur: 'ok', douteux: 'warn', arnaque: 'bad' }[a.verdict] || 'unk';
+    out.className = 'tr-aiout ' + v;
+    out.innerHTML = `<b>IA : ${esc(a.titre || { ok: 'Ça semble sûr', warn: 'Douteux', bad: 'Arnaque probable', unk: 'Avis incertain' }[v])}</b>${(a.raisons || []).length ? '<ul>' + a.raisons.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : ''}${a.conseil ? '<p>' + esc(a.conseil) + '</p>' : ''}`;
+    btn.remove();
+  } catch (e) { btn.disabled = false; btn.textContent = '✦ Demander l’avis de l’IA'; out.textContent = 'IA indisponible : ' + e.message; }
 }

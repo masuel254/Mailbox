@@ -521,6 +521,36 @@ function phishHit(h) {
 setTimeout(() => phishLoad().catch(() => {}), 5000);
 setInterval(() => phishLoad().catch(() => {}), 12 * 3600e3).unref();
 
+/* ---------- Contrôle d'authenticité des mails Free (4.40) ----------
+   Free n'ajoute pas d'en-tête Authentication-Results : le relais vérifie lui-même
+   la signature DKIM, le SPF (adresse du serveur d'envoi lue dans le premier « Received » de Free) et le DMARC. */
+const authCache = new Map();
+let mailauthMod;
+async function freeAuth(source, key) {
+  if (process.env.FREE_AUTH === '0') return '';
+  if (authCache.has(key)) return authCache.get(key);
+  try {
+    mailauthMod = mailauthMod || require('mailauth');
+    const head = source.toString('latin1', 0, Math.min(source.length, 64000)).split(/\r?\n\r?\n/)[0].replace(/\r?\n[ \t]+/g, ' ');
+    const rec = head.split(/\r?\n/).filter(l => /^received:/i.test(l));
+    const fromFree = rec.find(l => /\bby [^ ]*(free\.fr|proxad\.net)\b/i.test(l) && !/^received:\s*from\s+\S*(free\.fr|proxad\.net)\b/i.test(l) && !/\[(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(l) && /\[(\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f:]{3,})\]/i.test(l)) || '';
+    const ip = (fromFree.match(/\[(?:IPv6:)?(\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f:]{3,})\]/i) || [])[1] || '';
+    const helo = (fromFree.match(/^received:\s*from\s+([^\s(]+)/i) || [])[1] || '';
+    const rp = (head.match(/^return-path:\s*<?([^>\s]*)>?/im) || [])[1] || '';
+    const job = mailauthMod.authenticate(source, Object.assign({ trustReceived: false, disableArc: true, disableBimi: true, mta: 'relais-mailbox' }, ip ? { ip, helo, sender: rp } : {}));
+    const res = await Promise.race([job, new Promise((_, no) => setTimeout(() => no(new Error('délai')), 3500))]);
+    const parts = [];
+    const dk = (res.dkim && res.dkim.results) || [];
+    if (dk.length) dk.forEach(d => parts.push('dkim=' + ((d.status && d.status.result) || 'none') + (d.signingDomain ? ' header.d=' + d.signingDomain : '')));
+    else parts.push('dkim=none');
+    if (ip && res.spf && res.spf.status) parts.push('spf=' + res.spf.status.result + (res.spf.domain ? ' smtp.mailfrom=' + res.spf.domain : ''));
+    if (res.dmarc && res.dmarc.status) parts.push('dmarc=' + res.dmarc.status.result + (res.dmarc.domain ? ' header.from=' + res.dmarc.domain : ''));
+    const out = 'relais-mailbox; ' + parts.join('; ');
+    authCache.set(key, out); if (authCache.size > 500) authCache.delete(authCache.keys().next().value);
+    return out;
+  } catch (e) { return ''; }
+}
+
 async function freeMessage(folderKey, uid) {
   return withImap(async client => {
     const folder = await resolveFolder(client, folderKey);
@@ -535,7 +565,7 @@ async function freeMessage(folderKey, uid) {
         date: +(p.date || Date.now()), html: p.html || null, text: p.text || '', messageId: p.messageId || '', references: [].concat(p.references || []).join(' '),
         seen: m.flags.has('\\Seen'), flagged: m.flags.has('\\Flagged'),
         unsub: headerText(m.source, 'List-Unsubscribe'),
-        auth: headerText(m.source, 'Authentication-Results') || headerText(m.source, 'ARC-Authentication-Results') || (headerText(m.source, 'Received-SPF') ? 'spf=' + (headerText(m.source, 'Received-SPF').match(/^\s*(\w+)/) || [, ''])[1].toLowerCase() : ''),
+        auth: (await freeAuth(m.source, folder + ':' + uid)) || headerText(m.source, 'Authentication-Results'),
         unsubPost: headerText(m.source, 'List-Unsubscribe-Post'),
         attachments: (p.attachments || []).map((a, i) => ({ idx: i, name: a.filename || 'piece-jointe-' + (i + 1), mime: a.contentType, size: a.size, cid: a.cid || '', data: a.size < 300000 && a.cid ? a.content.toString('base64') : undefined,
           // Images intégrées au corps HTML (logos, pictos d'une newsletter) : déjà affichées dans le mail, pas de vraies pièces jointes
@@ -1062,7 +1092,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.39.0';
+const RELAY_V = '4.40.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -2278,6 +2308,8 @@ const routes = {
   'POST /ai/today': async (q, b) => aiCall('Tu prépares l’écran d’accueil du matin de Samuel. Date et heure : ' + String(b.now || '') + '. Parmi les mails non lus fournis, garde UNIQUEMENT ceux qui attendent vraiment une action ou une réponse de Samuel (question, devis, rendez-vous, document à fournir, message personnel d’un proche ou d’un professionnel) ; écarte publicités, newsletters, notifications automatiques, reçus et alertes. 6 au maximum, du plus important au moins important, avec une étiquette courte (1 à 2 mots : Devis, Famille, Rendez-vous, Facture, Travail, Question…). Puis écris « En bref » : 1 à 4 points, les plus importants d’abord (mails retenus, agenda, relances). Chaque point fait 12 mots maximum, commence par un verbe à l’impératif en tutoyant Samuel (« Réponds à… », « Relance… », « Prépare… ») et ne parle jamais de Samuel à la troisième personne. Désigne les gens par leur prénom et nom, jamais par leur adresse mail (remi.lefebvre@gpauto.fr devient Rémi Lefebvre, GP Auto) ; pas de numéro de dossier sauf s’il est indispensable. Regroupe ce qui concerne la même personne : chaque point parle d’un sujet différent, jamais deux points identiques ou presque ; s’il n’y a qu’un sujet, un seul point suffit. Pas de formule creuse ni de tiret cadratin. Si rien d’important, un seul point : « Rien d’urgent aujourd’hui. ». Réponds UNIQUEMENT en JSON {"points":["…"],"mails":[{"i":numéro,"tag":"…"}]}.',
     'MAILS NON LUS :\n' + (b.mails || []).slice(0, 40).map(x => x.i + '. ' + x.from + (x.email ? ' <' + x.email + '>' : '') + ' · ' + x.subject + ' · ' + String(x.snippet || '').slice(0, 160)).join('\n') + '\n\nAGENDA DU JOUR :\n' + ((b.agenda || []).join('\n') || 'rien') + '\n\nSANS RÉPONSE :\n' + ((b.waiting || []).join('\n') || 'rien'), 900),
   'POST /ai/translate': async (q, b) => aiCall('Tu traduis un mail en français naturel et fidèle, sans rien ajouter ni résumer. Garde les numéros, dates, noms et références tels quels. Réponds UNIQUEMENT en JSON {"langue":"langue d’origine en français, ex. anglais","texte":"traduction, paragraphes séparés par \\n\\n"}.', String(b.text || '').slice(0, 9000), 3000),
+  // Anti-arnaque : avis de l'IA, seulement quand Samuel appuie sur le bouton
+  'POST /ai/trust': async (q, b) => aiCall('Tu es un expert en sécurité qui aide Samuel à savoir si un mail est une arnaque (hameçonnage, faux organisme, fausse facture, faux colis, arnaque au virement) ou un mail légitime. Tu reçois l’expéditeur, son adresse, l’adresse de réponse, le résultat du contrôle d’authenticité (SPF, DKIM, DMARC), les sites vers lesquels pointent les liens, les indices déjà relevés par l’appli, et le texte. Sois concret et prudent, n’invente rien. Un correspondant habituel qui écrit « urgent » n’est pas suspect en soi. Réponds UNIQUEMENT en JSON {"verdict":"sur|douteux|arnaque","titre":"une phrase courte","raisons":["2 à 4 raisons simples, en français courant, sans jargon"],"conseil":"ce que Samuel doit faire, une phrase"}.', String(b.text || '').slice(0, 9000), 700),
   'POST /ai/summary': async (q, b) => aiCall('Tu résumes un mail ou un échange de mails pour Samuel, en français, de façon factuelle (n’invente rien). Date du jour : ' + (b.today || '') + '. Réponds UNIQUEMENT en JSON {"resume":"2 à 3 phrases","points":["…"],"chronologie":[{"date":"JJ/MM","qui":"…","fait":"…"}],"engagements":[{"qui":"…","quoi":"…","quand":"… ou vide"}],"echeances":[{"quoi":"…","date":"AAAA-MM-JJ"}]}. Listes vides si rien. Chronologie seulement s’il y a plusieurs messages.', String(b.text || '').slice(0, 14000), 1800),
   // Écran Écrire : rédige, met au propre ou ajuste un mail (réponse, transfert ou nouveau mail), avec ou sans consigne
   'GET /dropbox/status': async () => ({ on: !!S.dropbox, name: (S.dropbox && S.dropbox.name) || '', email: (S.dropbox && S.dropbox.email) || '' }),

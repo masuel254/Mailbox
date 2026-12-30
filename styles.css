@@ -1098,3 +1098,14 @@ body.hd-min .sticky-head .home-seg{display:none}
 .tr-more li.ok span{color:var(--ok)}.tr-more li.warn span{color:#F2B84B}.tr-more li.bad span{color:var(--danger)}.tr-more li.unk span{color:var(--muted)}
 .tr-tip{margin:8px 0 0;font-size:.82rem;color:var(--tc)}
 .tr-raw{margin-top:8px;font-size:.75rem;color:var(--dim)}.tr-raw summary{cursor:pointer}.tr-raw code{display:block;margin-top:4px;word-break:break-all;white-space:pre-wrap;font-size:.72rem}
+.tr-ai{margin-top:10px;width:100%;color:var(--accent)}
+.tr-aiout:empty{display:none}.tr-aiout{margin-top:10px;padding:10px;border-radius:10px;background:var(--card);font-size:.85rem}
+.tr-aiout b{display:block;margin-bottom:4px}.tr-aiout.ok b{color:var(--ok)}.tr-aiout.warn b{color:#F2B84B}.tr-aiout.bad b{color:var(--danger)}
+.tr-aiout ul{margin:0;padding-left:18px}.tr-aiout p{margin:6px 0 0}
+/* 4.40 : le site de l'adresse reste toujours visible, seul le début est raccourci */
+.from-addr{display:flex;align-items:baseline;min-width:0}.fa-loc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:1.5em}.from-addr b{flex:none;white-space:nowrap}.fa-known{flex:none}
+.from-addr{max-width:100%;box-sizing:border-box;overflow:hidden}.fa-known{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
+.from-addr b{display:flex;min-width:0;flex:0 1 auto}.fa-loc{flex:0 10 auto}.fa-sub{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}.fa-base{flex:none}
+.sender-top .fa-known{align-self:flex-start;margin:1px 0 3px;flex:none}
+.fa-loc{min-width:1.6em}
+.from-addr b{flex:none;display:inline}

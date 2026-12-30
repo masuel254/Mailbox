@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "imapflow": "^1.0.170",
+    "mailauth": "^8.2.5",
     "mailparser": "^3.7.1",
     "nodemailer": "^6.9.16",
     "rrule": "^2.8.1",
