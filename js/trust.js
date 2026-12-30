@@ -49,8 +49,12 @@ const TRUST_BRANDS = [
   [/docusign/i, ['docusign.net', 'docusign.com']],
 ];
 const FREEMAIL = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|aol|icloud|me|gmx|mail|proton|protonmail|laposte|free|orange|sfr|wanadoo|neuf|bbox|yandex)\.[a-z.]+$/i;
-const PRESSURE = /\burgent|compte (?:a [ée]t[ée] |sera )?(?:suspendu|bloqu|d[ée]sactiv|ferm)|derni(?:er|ère) (?:rappel|avertissement|relance)|sous (?:24|48|72) ?h|dans les (?:24|48) ?heures|v[ée]rifie[rz] (?:votre|vos) (?:identit|compte|informations|coordonn)|confirme[rz] (?:votre|vos) (?:identit|compte|informations|coordonn|paiement)|mettre? [àa] jour (?:vos|votre) (?:informations|coordonn|moyen|carte)|carte (?:bancaire|bleue) (?:expir|refus)|paiement (?:refus|[ée]chou|en attente)|remboursement (?:en attente|disponible)|colis (?:en attente|bloqu|retenu)|frais de (?:livraison|douane|r[ée]exp[ée]dition)|amende (?:impay|major)|poursuites|saisie/i;
+const PRESSURE = /\burgent|immediate action|action required|act now|at risk of|permanent(?:ly)? delet|will be (?:deleted|suspended|closed|locked)|account (?:suspended|locked|on hold)|verify your (?:account|identity)|final (?:notice|warning|reminder)|payment (?:failed|declined)|storage (?:is )?full|update your (?:billing|payment)|supprim[ée]s? d[ée]finitivement|stockage (?:est )?(?:plein|satur)|action (?:imm[ée]diate|requise)|compte (?:a [ée]t[ée] |sera )?(?:suspendu|bloqu|d[ée]sactiv|ferm)|derni(?:er|ère) (?:rappel|avertissement|relance)|sous (?:24|48|72) ?h|dans les (?:24|48) ?heures|v[ée]rifie[rz] (?:votre|vos) (?:identit|compte|informations|coordonn)|confirme[rz] (?:votre|vos) (?:identit|compte|informations|coordonn|paiement)|mettre? [àa] jour (?:vos|votre) (?:informations|coordonn|moyen|carte)|carte (?:bancaire|bleue) (?:expir|refus)|paiement (?:refus|[ée]chou|en attente)|remboursement (?:en attente|disponible)|colis (?:en attente|bloqu|retenu)|frais de (?:livraison|douane|r[ée]exp[ée]dition)|amende (?:impay|major)|poursuites|saisie/i;
 
+// extensions de site courantes ; une extension inconnue (« .fjo ») trahit souvent une adresse inventée
+const TLD_OK = new Set('fr com net org eu de be ch lu uk es it nl pt at ie pl se dk no fi cz gr ro hu us ca au nz jp cn in br mx ar ma tn dz sn ci re gp mq yt nc pf io co me tv info biz pro app dev ai cloud online shop store site tech email news live xyz top club page blog paris bzh corsica alsace gouv gov edu int mobi name asia travel immo bank insurance example'.split(' '));
+// hébergements gratuits de fichiers ou de pages, très utilisés pour cacher un faux site
+const FREEHOST = /(^|\.)(storage\.googleapis\.com|firebasestorage\.googleapis\.com|firebaseapp\.com|web\.app|blob\.core\.windows\.net|r2\.dev|pages\.dev|workers\.dev|netlify\.app|vercel\.app|github\.io|glitch\.me|ngrok(-free)?\.app|ngrok\.io|000webhostapp\.com|weebly\.com|wixsite\.com|sites\.google\.com|docs\.google\.com\/forms|forms\.gle|s3\.amazonaws\.com|amazonaws\.com|ipfs\.|dweb\.link|webflow\.io|godaddysites\.com|square\.site|mystrikingly\.com)$/i;
 const domOf = e => String(e || '').toLowerCase().split('@')[1] || '';
 // domaine principal : « mail.notifs.ameli.fr » → « ameli.fr »
 function baseDom(d) {
@@ -142,17 +146,32 @@ function trustCheck(info) {
     if (!off.length) add('ok', links.length + ' lien' + (links.length > 1 ? 's' : '') + ', tous vers le site officiel');
   }
 
+  // 4 bis. adresse inventée : extension inconnue, nom de site sans voyelles
+  const tld = dom.split('.').pop(), label = base.split('.')[0] || '';
+  if (dom && !TLD_OK.has(tld)) add('warn', 'Extension d’adresse inhabituelle (.' + tld + ') : souvent une adresse inventée');
+  if (label.length >= 4 && !/[aeiouy]/i.test(label)) add('warn', 'Nom de site qui ressemble à une suite de lettres au hasard (' + base + ')');
+  // 4 ter. il se fait passer pour toi
+  const me = norm => String(norm || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]/gi, '').toLowerCase();
+  const myNames = [settings.email, settings.freeEmail].filter(Boolean).map(e => me(String(e).split('@')[0]));
+  if (name && myNames.some(n => n.length >= 5 && me(name) === n) && !isMe(email)) add('bad', 'Le nom affiché est le tien (« ' + name + ' ») mais l’adresse n’est pas la tienne');
+  // 4 quater. pas adressé à toi
+  const tos = splitAddrs(info.to || '').map(parseAddr).map(a => a.email).filter(Boolean);
+  if (tos.length && !tos.some(isMe) && !info.list && !info.known) add('warn', 'Ce mail n’est pas adressé à toi mais à ' + tos[0]);
+  // 4 cinquies. liens vers un hébergement gratuit
+  const fh = links.find(l => FREEHOST.test(l.host));
+  if (fh) add('warn', 'Lien vers un hébergement gratuit de fichiers (' + fh.host + '), souvent utilisé pour cacher un faux site');
+
   // 5. pression
   const body = (String(info.subject || '') + ' ' + (info.text || (info.html || '').replace(/<[^>]+>/g, ' '))).slice(0, 8000);
   const pr = body.match(PRESSURE);
   const linkOut = links.some(l => baseDom(l.host) !== base);
   // la pression ne compte que pour un inconnu non vérifié qui imite un organisme ou envoie vers un autre site
-  if (pr && !au.ok && !info.known && (nameHit || linkOut || rt)) add('warn', 'Le mail met la pression (« ' + pr[0].trim() + ' »)');
+  if (pr && !au.ok && !info.known && (nameHit || linkOut || rt || warn)) add('warn', 'Le mail met la pression (« ' + pr[0].trim() + ' »)');
 
   // 6. déjà en contact
   if (info.known) add('ok', 'Tu as déjà écrit à cette adresse');
 
-  const level = bad ? 'bad' : warn ? 'warn' : au.ok || info.known ? 'ok' : 'unk';
+  const level = bad || warn >= 3 ? 'bad' : warn ? 'warn' : au.ok || info.known ? 'ok' : 'unk';
   return { level, reasons, mismatch, dom, base, au, info };
 }
 
@@ -169,7 +188,7 @@ function trustBanner(r) {
       <span class="tr-ic" aria-hidden="true">${TRUST_ICON[r.level]}</span>
       <span class="tr-txt"><b>${TRUST_TITLE[r.level]}</b><span>${esc(first)}</span></span>
       <span class="tr-chev" aria-hidden="true">›</span></button>
-    <div class="tr-more" id="tr-more" hidden><ul>${r.reasons.map(x => `<li class="${x.lvl}"><span aria-hidden="true">${x.lvl === 'ok' ? '✓' : x.lvl === 'bad' ? '✕' : '!'}</span>${esc(x.t)}</li>`).join('') || '<li class="unk"><span aria-hidden="true">?</span>Rien à signaler, mais rien de confirmé non plus</li>'}</ul>${tips}<button class="btn tr-ai" id="tr-ai">✦ Demander l’avis de l’IA</button><div class="tr-aiout" id="tr-aiout" aria-live="polite"></div>${r.info && r.info.auth ? `<details class="tr-raw"><summary>Détail technique</summary><code>${esc(String(r.info.auth).slice(0, 600))}</code></details>` : ''}</div></div>`;
+    <div class="tr-more" id="tr-more" hidden><ul>${r.reasons.map(x => `<li class="${x.lvl}"><span aria-hidden="true">${x.lvl === 'ok' ? '✓' : x.lvl === 'bad' ? '✕' : x.lvl === 'unk' ? '?' : '!'}</span>${esc(x.t)}</li>`).join('') || '<li class="unk"><span aria-hidden="true">?</span>Rien à signaler, mais rien de confirmé non plus</li>'}</ul>${tips}<button class="btn tr-ai" id="tr-ai">✦ Demander l’avis de l’IA</button><div class="tr-aiout" id="tr-aiout" aria-live="polite"></div>${r.info && r.info.auth ? `<details class="tr-raw"><summary>Détail technique</summary><code>${esc(String(r.info.auth).slice(0, 600))}</code></details>` : ''}</div></div>`;
 }
 function wireTrust(root) {
   const b = $('#trust .tr-head', root || document); if (!b) return;
@@ -233,5 +252,10 @@ async function trustAI(btn) {
     out.className = 'tr-aiout ' + v;
     out.innerHTML = `<b>IA : ${esc(a.titre || { ok: 'Ça semble sûr', warn: 'Douteux', bad: 'Arnaque probable', unk: 'Avis incertain' }[v])}</b>${(a.raisons || []).length ? '<ul>' + a.raisons.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : ''}${a.conseil ? '<p>' + esc(a.conseil) + '</p>' : ''}`;
     btn.remove();
+    const rank = { unk: 0, ok: 1, warn: 2, bad: 3 };
+    if ((v === 'bad' || v === 'warn') && rank[v] > rank[r.level]) {
+      r.level = v; const tb = $('#trust'); tb.classList.remove('ok', 'warn', 'unk'); tb.classList.add(v);
+      $('#trust .tr-ic').textContent = TRUST_ICON[v]; $('#trust .tr-txt b').textContent = TRUST_TITLE[v]; $('#trust .tr-txt span').textContent = 'Avis de l’IA : ' + (a.titre || '');
+    }
   } catch (e) { btn.disabled = false; btn.textContent = '✦ Demander l’avis de l’IA'; out.textContent = 'IA indisponible : ' + e.message; }
 }

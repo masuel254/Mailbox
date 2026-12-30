@@ -29,6 +29,10 @@ async def ui():
         check(await lv({'name': 'Boutique', 'email': 'a@shop.example', 'auth': 'mx.google.com; dkim=pass header.i=@shop.example; dmarc=pass', 'html': '<a href="https://evil.example/x">www.shop.example</a>'}) == 'warn', 'lien qui annonce un autre site : orange')
         check(await lv({'name': 'Inconnu', 'email': 'a@b.example', 'html': 'Votre compte sera suspendu sous 24h <a href="https://autre.example/x">ici</a>'}) == 'warn', 'pression + lien vers un autre site : orange')
         check(await lv({'acc': 'free', 'name': 'REMI LEFEBVRE', 'email': 'remi@garage.example', 'html': 'C’est urgent, merci <a href="https://www.garage.example">www.garage.example</a>'}) == 'unk', 'collègue qui écrit « urgent », liens vers son propre site : pas orange')
+        await pg.evaluate("settings.email = 'jeandupont@exemple.fr'")
+        ph = {'acc': 'free', 'name': 'jeandupont', 'email': 'alert-648-x@kqhty.fjo', 'to': 'me@aol.com', 'subject': 'IMMEDIATE ACTION REQUIRED: Your Photos & Videos Are at Risk of Permanent Deletion!',
+              'auth': 'relais-mailbox; dkim=none; spf=none', 'html': '<a href="https://storage.googleapis.com/x/y.html">Update billing</a>'}
+        check(await lv(ph) == 'bad', 'faux mail « photos supprimées » (nom = le tien, .fjo, pas adressé à toi) : rouge')
         free = 'smtp6-g21.free.fr; dkim=pass (2048-bit key; unprotected) header.d=garage.example header.i=@garage.example header.b="abc"; dkim-atps=neutral'
         check(await lv({'acc': 'free', 'name': 'REMI', 'email': 'remi@garage.example', 'auth': free, 'text': 'Bonjour'}) == 'ok', 'en-tête Free avec « (… ; unprotected) » : vert')
         check(await lv({'acc': 'free', 'name': 'REMI', 'email': 'remi@garage.example', 'auth': 'spf=pass', 'text': 'Bonjour'}) != 'bad', 'SPF seul sans domaine : pas rouge')

@@ -63,7 +63,7 @@ async function renderThread(id) {
   let trust = null;
   if (trM) { const fa = parseAddr(hdr(trM, 'From')), pa = { html: null, text: null, att: [] }; walkParts(trM.payload, pa);
     const known = knownAddr(fa.email) || msgs.some(m => (m.labelIds || []).includes('SENT'));
-    trust = { r: trustCheck({ name: fa.name, email: fa.email, subject, auth: hdr(trM, 'Authentication-Results') || hdr(trM, 'ARC-Authentication-Results'), replyTo: hdr(trM, 'Reply-To'), html: pa.html, text: pa.text, known }), known, html: pa.html, text: pa.text }; }
+    trust = { r: trustCheck({ name: fa.name, email: fa.email, subject, to: hdr(trM, 'To') + ',' + hdr(trM, 'Cc') + ',' + hdr(trM, 'Delivered-To'), list: !!hdr(trM, 'List-Unsubscribe') || !!hdr(trM, 'List-Id'), auth: hdr(trM, 'Authentication-Results') || hdr(trM, 'ARC-Authentication-Results'), replyTo: hdr(trM, 'Reply-To'), html: pa.html, text: pa.text, known }), known, html: pa.html, text: pa.text }; }
   const chips = [...labels].map(l => l === 'INBOX' ? '<span class="chip">Réception</span>' : (labelById(l) ? `<span class="chip lab" style="--c:${esc(labelColor(labelById(l)))}">${esc(labelById(l).name)}</span>` : '')).join('');
   v.innerHTML = `
     <div class="top th-top"><a class="back" href="#" id="back">${ICON.back}Retour</a><button class="icon-btn flag-btn ${starred ? 'on' : ''}" id="t-flag" aria-pressed="${starred}" aria-label="${starred ? 'Ne plus suivre' : 'Suivre ce mail'}">${starred ? ICON.flagOn : ICON.flag}</button>${FS_CTL}</div>
@@ -156,7 +156,7 @@ async function renderFree(folder, uid) {
   const fMine = isMe(m.from.email) || /^(sent|envoy|[ée]l[ée]ments envoy)/i.test(folder.split(/[/.]/).pop());
   let trust = null;
   if (!fMine && m.from.email) { const known = knownAddr(m.from.email), html = fixMojibake(m.html), text = fixMojibake(m.text);
-    trust = { r: trustCheck({ acc: 'free', name: m.from.name, email: m.from.email, subject: m.subject, auth: m.auth, replyTo: m.replyTo, html, text, known }), known, html, text }; }
+    trust = { r: trustCheck({ acc: 'free', to: (m.to || '') + ',' + (m.cc || ''), list: !!m.unsub, name: m.from.name, email: m.from.email, subject: m.subject, auth: m.auth, replyTo: m.replyTo, html, text, known }), known, html, text }; }
   v.innerHTML = `
     <div class="top th-top"><a class="back" href="#" id="back">${ICON.back}Retour</a><button class="icon-btn flag-btn ${m.flagged ? 'on' : ''}" id="t-flag" aria-pressed="${!!m.flagged}" aria-label="${m.flagged ? 'Ne plus suivre' : 'Suivre ce mail'}">${m.flagged ? ICON.flagOn : ICON.flag}</button>${FS_CTL}</div>
     ${senderTop(m.from.name || m.from.email, m.from.email, (m.to || '') + (m.cc ? ', ' + m.cc : ''), m.date, 1, trust ? fromAddrHTML(m.from.email, trust.r, trust.known) : '')}

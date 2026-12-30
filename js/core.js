@@ -2,7 +2,7 @@
    Le code est découpé par domaine ; les fichiers sont chargés dans l'ordre de index.html et partagent la même portée. */
 'use strict';
 
-const APP_VERSION = '4.40.0';
+const APP_VERSION = '4.40.1';
 const RELAY_LATEST = '4.40.0';
 const APP_DATE = '30/12/2026';
 
@@ -280,7 +280,7 @@ function splitAddrs(s) {
   if (cur.trim()) out.push(cur.trim());
   return out;
 }
-// Gmail ignore les points et ce qui suit « + » : samuel.morieux@ = samuelmorieux@ = samuel.morieux+x@
+// Gmail ignore les points et ce qui suit « + » : prenom.nom@ = prenomnom@ = prenom.nom+x@
 const mailKey = e => { e = String(e || '').toLowerCase().trim(); const [u, d] = e.split('@'); if (!d) return e; return /^(gmail|googlemail)\.com$/.test(d) ? u.split('+')[0].replace(/\./g, '') + '@gmail.com' : e; };
 const isMe = email => !!email && [settings.email, settings.freeEmail].some(x => x && mailKey(email) === mailKey(x));
 const shortName = a => isMe(a.email) ? 'moi' : (a.name.split(/\s+/)[0].length > 1 && a.name !== a.email ? a.name : a.email);
