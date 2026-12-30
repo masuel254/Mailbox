@@ -1,0 +1,207 @@
+'use strict';
+/* ---------- Vérification anti-arnaque (4.39) ----------
+   Tout se calcule sur l'iPhone, rien n'est envoyé ailleurs.
+   Indices : contrôle d'authenticité fait par Gmail ou Free (SPF, DKIM, DMARC),
+   nom affiché qui imite un organisme connu, adresse de réponse différente,
+   liens trompeurs, mots qui mettent la pression. */
+
+// Organismes souvent imités : mot cherché dans le nom affiché → domaines officiels
+const TRUST_BRANDS = [
+  [/ameli|assurance maladie|cpam|s[ée]curit[ée] sociale/i, ['ameli.fr', 'assurance-maladie.fr', 'monespacesante.fr', 'cnam.fr']],
+  [/mon espace sant/i, ['monespacesante.fr', 'ameli.fr', 'assurance-maladie.fr']],
+  [/imp[oô]ts?|dgfip|finances publiques|tr[ée]sor public/i, ['impots.gouv.fr', 'dgfip.finances.gouv.fr', 'finances.gouv.fr']],
+  [/\bcaf\b|allocations familiales/i, ['caf.fr']],
+  [/antai|amende|crit.?air/i, ['antai.gouv.fr', 'certificat-air.gouv.fr']],
+  [/france travail|p[ôo]le emploi/i, ['francetravail.fr', 'pole-emploi.fr']],
+  [/urssaf/i, ['urssaf.fr']],
+  [/ants\b|carte grise|permis de conduire/i, ['ants.gouv.fr']],
+  [/la poste|colissimo/i, ['laposte.fr', 'laposte.net', 'colissimo.fr', 'notifications.laposte.fr']],
+  [/chronopost/i, ['chronopost.fr']],
+  [/\bdhl\b/i, ['dhl.com', 'dhl.fr', 'dhl.de']],
+  [/\bups\b/i, ['ups.com']],
+  [/mondial relay/i, ['mondialrelay.fr', 'mondialrelay.com']],
+  [/paypal/i, ['paypal.com', 'paypal.fr']],
+  [/amazon/i, ['amazon.fr', 'amazon.com', 'amazon.de', 'amazon.co.uk']],
+  [/apple|icloud/i, ['apple.com', 'icloud.com', 'email.apple.com']],
+  [/netflix/i, ['netflix.com']],
+  [/microsoft|outlook|office 365/i, ['microsoft.com', 'outlook.com', 'office.com', 'office365.com']],
+  [/google|gmail/i, ['google.com', 'gmail.com', 'accounts.google.com']],
+  [/\bfree\b(?! ?mobile)|free mobile|freebox/i, ['free.fr', 'freemobile.fr', 'free-mobile.fr', 'proxad.net']],
+  [/\borange\b|sosh/i, ['orange.fr', 'orange.com', 'sosh.fr']],
+  [/\bsfr\b|red by sfr/i, ['sfr.fr', 'sfr.com']],
+  [/bouygues/i, ['bouyguestelecom.fr', 'bouygues.com']],
+  [/\bedf\b/i, ['edf.fr', 'edf.com']],
+  [/engie/i, ['engie.fr', 'engie.com']],
+  [/totalenergies|total energies/i, ['totalenergies.fr', 'totalenergies.com']],
+  [/cr[ée]dit agricole/i, ['credit-agricole.fr', 'ca-*.fr']],
+  [/bnp/i, ['bnpparibas.com', 'bnpparibas.fr', 'mabanque.bnpparibas']],
+  [/soci[ée]t[ée] g[ée]n[ée]rale/i, ['societegenerale.fr', 'socgen.com']],
+  [/\blcl\b/i, ['lcl.fr', 'lcl.com']],
+  [/banque postale/i, ['labanquepostale.fr']],
+  [/boursorama|boursobank/i, ['boursorama.fr', 'boursobank.com', 'boursorama.com']],
+  [/cr[ée]dit mutuel|\bcic\b/i, ['creditmutuel.fr', 'cic.fr', 'e-i.com']],
+  [/caisse d.[ée]pargne|banque populaire/i, ['caisse-epargne.fr', 'banquepopulaire.fr', 'bpce.fr']],
+  [/vinted/i, ['vinted.fr', 'vinted.com']],
+  [/leboncoin/i, ['leboncoin.fr']],
+  [/\bcdiscount\b/i, ['cdiscount.com']],
+  [/\bfnac\b|darty/i, ['fnac.com', 'darty.com', 'fnacdarty.com']],
+  [/dropbox/i, ['dropbox.com', 'dropboxmail.com']],
+  [/docusign/i, ['docusign.net', 'docusign.com']],
+];
+const FREEMAIL = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|aol|icloud|me|gmx|mail|proton|protonmail|laposte|free|orange|sfr|wanadoo|neuf|bbox|yandex)\.[a-z.]+$/i;
+const PRESSURE = /\burgent|compte (?:a [ée]t[ée] |sera )?(?:suspendu|bloqu|d[ée]sactiv|ferm)|derni(?:er|ère) (?:rappel|avertissement|relance)|sous (?:24|48|72) ?h|dans les (?:24|48) ?heures|v[ée]rifie[rz] (?:votre|vos) (?:identit|compte|informations|coordonn)|confirme[rz] (?:votre|vos) (?:identit|compte|informations|coordonn|paiement)|mettre? [àa] jour (?:vos|votre) (?:informations|coordonn|moyen|carte)|carte (?:bancaire|bleue) (?:expir|refus)|paiement (?:refus|[ée]chou|en attente)|remboursement (?:en attente|disponible)|colis (?:en attente|bloqu|retenu)|frais de (?:livraison|douane|r[ée]exp[ée]dition)|amende (?:impay|major)|poursuites|saisie/i;
+
+const domOf = e => String(e || '').toLowerCase().split('@')[1] || '';
+// domaine principal : « mail.notifs.ameli.fr » → « ameli.fr »
+function baseDom(d) {
+  const p = String(d || '').toLowerCase().replace(/\.$/, '').split('.');
+  if (p.length <= 2) return p.join('.');
+  const sld = p[p.length - 2];
+  return (/^(co|com|gouv|org|net|ac|gov)$/.test(sld) && p.length > 2 ? p.slice(-3) : p.slice(-2)).join('.');
+}
+const domIs = (d, list) => list.some(x => x.includes('*') ? new RegExp('^' + x.replace(/\./g, '\\.').replace('*', '[a-z0-9-]+') + '$').test(baseDom(d)) || new RegExp('(^|\\.)' + x.replace(/\./g, '\\.').replace('*', '[a-z0-9-]+') + '$').test(d) : d === x || d.endsWith('.' + x));
+function hostOf(u) { try { return new URL(u, 'https://x.invalid').hostname.toLowerCase(); } catch (e) { return ''; } }
+
+/* Résultat du contrôle d'authenticité (en-tête Authentication-Results) */
+function authOf(raw, fromDom) {
+  const s = String(raw || '').toLowerCase();
+  if (!s) return { known: false };
+  const v = k => (s.match(new RegExp('\\b' + k + '=(\\w+)')) || [])[1] || '';
+  const dkimDoms = [...s.matchAll(/dkim=pass[^;]*?header\.(?:i|d)=@?([a-z0-9.-]+)/g)].map(x => x[1]);
+  const dmarc = v('dmarc'), spf = v('spf'), dkim = v('dkim');
+  const aligned = dkimDoms.some(d => baseDom(d) === baseDom(fromDom));
+  const ok = dmarc === 'pass' || aligned || (spf === 'pass' && !dmarc && (s.match(/smtp\.mailfrom=@?[^\s;]*?([a-z0-9-]+\.[a-z.]+)\b/) || [])[1] && baseDom((s.match(/smtp\.mailfrom=[^\s;@]*@?([a-z0-9.-]+)/) || [])[1]) === baseDom(fromDom));
+  const fail = dmarc === 'fail' || (spf === 'fail' && dkim !== 'pass') || (/(softfail|fail)/.test(spf) && dkim === 'fail');
+  return { known: !!(dmarc || spf || dkim), ok: ok && !fail, fail };
+}
+
+/* Liens du mail : leur destination réelle, et les textes qui annoncent un autre site */
+function linksOf(html, text) {
+  const out = [];
+  if (html) {
+    try {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      doc.querySelectorAll('a[href]').forEach(a => {
+        const href = a.getAttribute('href') || '';
+        if (!/^https?:/i.test(href)) return;
+        const t = (a.textContent || '').trim();
+        const shown = (t.match(/^(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/:?#]|\s*$)/i) || [])[1] || '';
+        out.push({ host: hostOf(href), shown: shown.toLowerCase(), text: t.slice(0, 60) });
+      });
+    } catch (e) {}
+  } else (String(text || '').match(/https?:\/\/[^\s<>"')]+/g) || []).forEach(u => out.push({ host: hostOf(u), shown: '', text: '' }));
+  return out.filter(l => l.host);
+}
+
+/* Analyse complète. info = { name, email, auth, replyTo, html, text, known, mine } */
+function trustCheck(info) {
+  const email = String(info.email || '').toLowerCase(), dom = domOf(email), base = baseDom(dom);
+  const name = String(info.name || '');
+  const reasons = [];   // { lvl: 'ok' | 'warn' | 'bad', t }
+  let bad = 0, warn = 0;
+  const add = (lvl, t) => { reasons.push({ lvl, t }); if (lvl === 'bad') bad++; else if (lvl === 'warn') warn++; };
+
+  // 1. authenticité
+  const au = authOf(info.auth, dom);
+  if (au.fail) add('bad', 'Le contrôle d’authenticité a échoué : ce mail ne vient sans doute pas de ' + (dom || 'cette adresse'));
+  else if (au.ok) add('ok', 'Adresse d’envoi vérifiée : le mail vient bien de ' + base);
+  else if (au.known) add('warn', 'Adresse d’envoi non confirmée par le contrôle d’authenticité');
+
+  // 2. nom affiché qui imite un organisme
+  const brand = TRUST_BRANDS.find(([re]) => re.test(name) || re.test(String(info.subject || '').slice(0, 80)) && re.test(name));
+  const nameHit = TRUST_BRANDS.find(([re]) => re.test(name));
+  let mismatch = false;
+  if (nameHit && dom && !domIs(dom, nameHit[1])) {
+    const who = (name.match(nameHit[0]) || [name])[0];
+    mismatch = true;
+    if (FREEMAIL.test(dom)) add('bad', 'Le nom dit « ' + who + ' » mais l’adresse est une boîte perso (' + dom + ')');
+    else add('bad', 'Le nom dit « ' + who + ' » mais l’adresse vient de ' + base + ', qui n’est pas son site officiel');
+  } else if (nameHit && dom) add('ok', 'L’adresse correspond bien au nom affiché');
+  void brand;
+
+  // 3. adresse de réponse différente
+  const rt = parseAddr(info.replyTo || '').email || '';
+  if (rt && baseDom(domOf(rt)) !== base && !FREEMAIL.test(dom) && (nameHit || FREEMAIL.test(domOf(rt))))
+    add('warn', 'Si tu réponds, ta réponse part vers une autre adresse : ' + rt.toLowerCase());
+
+  // 4. liens
+  const links = linksOf(info.html, info.text);
+  const fake = links.filter(l => l.shown && baseDom(l.shown) !== baseDom(l.host) && !/^(?:click|links?|email|e|t|track|go|r|redirect|mail)\./.test(l.host) && !/(sendgrid|mailchimp|mcusercontent|list-manage|sendinblue|brevo|mailjet|mjt\.lu|sparkpost|exacttarget|salesforce|hubspot|awstrack|cmail|createsend|sarbacane|emsecure|safelinks\.protection\.outlook)/.test(l.host));
+  const weird = links.filter(l => /^xn--|\.xn--/.test(l.host) || /^\d+\.\d+\.\d+\.\d+$/.test(l.host) || /(bit\.ly|tinyurl|t\.co|is\.gd|cutt\.ly|rb\.gy|shorturl)/.test(l.host));
+  if (fake.length) add(au.ok && !mismatch ? 'warn' : 'bad', 'Un lien affiche « ' + fake[0].shown + ' » mais ouvre en réalité ' + fake[0].host);
+  if (weird.length) add('warn', 'Lien caché ou raccourci : ' + weird[0].host);
+  if (nameHit && links.length && !fake.length) {
+    const off = links.filter(l => !domIs(l.host, nameHit[1]) && baseDom(l.host) !== base && !/(apple\.com|google\.com|play\.google|facebook|twitter|x\.com|linkedin|youtube|instagram)/.test(l.host));
+    if (!off.length) add('ok', links.length + ' lien' + (links.length > 1 ? 's' : '') + ', tous vers le site officiel');
+  }
+
+  // 5. pression
+  const body = (String(info.subject || '') + ' ' + (info.text || (info.html || '').replace(/<[^>]+>/g, ' '))).slice(0, 8000);
+  const pr = body.match(PRESSURE);
+  if (pr && !au.ok) add('warn', 'Le mail met la pression (« ' + pr[0].trim() + ' »)');
+
+  // 6. déjà en contact
+  if (info.known) add('ok', 'Tu as déjà écrit à cette adresse');
+
+  const level = bad ? 'bad' : warn ? 'warn' : au.ok || info.known ? 'ok' : 'unk';
+  return { level, reasons, mismatch, dom, base, au };
+}
+
+const TRUST_TITLE = { ok: 'Expéditeur vérifié', warn: 'À vérifier avant de cliquer', bad: 'Probablement une arnaque', unk: 'Expéditeur non vérifiable' };
+const TRUST_ICON = { ok: '✓', warn: '!', bad: '✕', unk: '?' };
+
+/* Bandeau sous le titre du mail ; touché, il déplie le détail */
+function trustBanner(r) {
+  if (!r) return '';
+  const first = (r.reasons.find(x => x.lvl === r.level) || r.reasons[0] || {}).t || (r.level === 'unk' ? 'Pas de contrôle d’authenticité disponible pour ce mail' : '');
+  const tips = r.level === 'bad' ? '<p class="tr-tip">Ne clique sur aucun lien et ne donne aucune information. En cas de doute, ouvre toi-même l’app ou le site officiel.</p>'
+    : r.level === 'warn' ? '<p class="tr-tip">Avant de cliquer, vérifie l’adresse de l’expéditeur, ou passe par l’app ou le site officiel.</p>' : '';
+  return `<div class="trust ${r.level}" id="trust"><button class="tr-head" aria-expanded="false" aria-controls="tr-more">
+      <span class="tr-ic" aria-hidden="true">${TRUST_ICON[r.level]}</span>
+      <span class="tr-txt"><b>${TRUST_TITLE[r.level]}</b><span>${esc(first)}</span></span>
+      <span class="tr-chev" aria-hidden="true">›</span></button>
+    <div class="tr-more" id="tr-more" hidden><ul>${r.reasons.map(x => `<li class="${x.lvl}"><span aria-hidden="true">${x.lvl === 'ok' ? '✓' : x.lvl === 'bad' ? '✕' : '!'}</span>${esc(x.t)}</li>`).join('') || '<li class="unk"><span aria-hidden="true">?</span>Rien à signaler, mais rien de confirmé non plus</li>'}</ul>${tips}</div></div>`;
+}
+function wireTrust(root) {
+  const b = $('#trust .tr-head', root || document); if (!b) return;
+  b.onclick = () => { const m = $('#tr-more'), o = m.hidden; m.hidden = !o; b.setAttribute('aria-expanded', o); $('#trust').classList.toggle('open', o); };
+}
+
+/* Adresse de l'expéditeur sous son nom : domaine en gras, en orange s'il ne colle pas */
+function fromAddrHTML(email, r, known) {
+  if (!email || isMe(email)) return '';
+  const [loc, d] = String(email).toLowerCase().split('@');
+  return `<button class="from-addr${r && r.mismatch ? ' warn' : ''}" data-copy="${esc(email)}" aria-label="Copier l’adresse ${esc(email)}">${esc(loc)}@<b>${esc(d || '')}</b>${known ? '<span class="fa-known">déjà en contact</span>' : ''}</button>`;
+}
+function wireFromAddr(root) {
+  const b = $('.from-addr', root || document); if (!b) return;
+  b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Adresse copiée'); } catch (e) { toast(b.dataset.copy); } };
+}
+function knownAddr(email) {
+  const e = String(email || '').toLowerCase();
+  return !!e && LS.get('recentTo', []).some(r => String(r.e || '').toLowerCase() === e);
+}
+
+/* Après affichage : boutons, puis contrôle des liens auprès des listes publiques (via le relais) */
+function afterTrust(t) {
+  wireFromAddr(); wireTrust();
+  if (!t) return;
+  const hosts = [...new Set(linksOf(t.html, t.text).map(l => l.host))].slice(0, 80);
+  if (!hosts.length) return;
+  const key = 'trust:' + hosts.slice().sort().join(',');
+  const apply = res => {
+    if (!res || !$('#trust')) return;
+    const r = t.r;
+    if ((res.listed || []).length) {
+      r.reasons.unshift({ lvl: 'bad', t: 'Lien signalé comme faux site dans les listes anti-arnaque : ' + res.listed[0] });
+      r.level = 'bad';
+    } else if (res.n) r.reasons.push({ lvl: 'ok', t: 'Aucun lien signalé dans les listes anti-arnaque (OpenPhish, Phishing.Database)' });
+    else return;
+    const open = $('#trust').classList.contains('open');
+    $('#trust').outerHTML = trustBanner(r); wireTrust();
+    if (open) $('#trust .tr-head').click();
+  };
+  const memo = (state.trustMemo = state.trustMemo || {});
+  if (memo[key] && Date.now() - memo[key].at < 3600e3) return apply(memo[key].res);
+  rapi('/trust/check', { method: 'POST', body: { hosts } }).then(res => { memo[key] = { at: Date.now(), res }; apply(res); }).catch(() => {});
+}

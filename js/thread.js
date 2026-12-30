@@ -59,13 +59,19 @@ async function renderThread(id) {
   const lastM = msgs[msgs.length - 1] || {};
   const mineLast = (lastM.labelIds || []).includes('SENT') || isMe(parseAddr(hdr(lastM, 'From')).email);
   const unsubH = hdr(lastM, 'List-Unsubscribe'), unsubP = hdr(lastM, 'List-Unsubscribe-Post');
+  const trM = msgs.slice().reverse().find(m => !(m.labelIds || []).includes('SENT') && !isMe(parseAddr(hdr(m, 'From')).email));
+  let trust = null;
+  if (trM) { const fa = parseAddr(hdr(trM, 'From')), pa = { html: null, text: null, att: [] }; walkParts(trM.payload, pa);
+    const known = knownAddr(fa.email) || msgs.some(m => (m.labelIds || []).includes('SENT'));
+    trust = { r: trustCheck({ name: fa.name, email: fa.email, subject, auth: hdr(trM, 'Authentication-Results') || hdr(trM, 'ARC-Authentication-Results'), replyTo: hdr(trM, 'Reply-To'), html: pa.html, text: pa.text, known }), known, html: pa.html, text: pa.text }; }
   const chips = [...labels].map(l => l === 'INBOX' ? '<span class="chip">Réception</span>' : (labelById(l) ? `<span class="chip lab" style="--c:${esc(labelColor(labelById(l)))}">${esc(labelById(l).name)}</span>` : '')).join('');
   v.innerHTML = `
     <div class="top th-top"><a class="back" href="#" id="back">${ICON.back}Retour</a><button class="icon-btn flag-btn ${starred ? 'on' : ''}" id="t-flag" aria-pressed="${starred}" aria-label="${starred ? 'Ne plus suivre' : 'Suivre ce mail'}">${starred ? ICON.flagOn : ICON.flag}</button>${FS_CTL}</div>
     ${(() => { const lm = msgs[msgs.length - 1] || {}, fa = parseAddr(hdr(lm, 'From')); const tos = splitAddrs(hdr(lm, 'To')).concat(splitAddrs(hdr(lm, 'Cc'))).map(parseAddr).map(shortName);
-      return senderTop(fa.name || fa.email, fa.email, tos.join(', '), +lm.internalDate, msgs.length); })()}
+      return senderTop(fa.name || fa.email, fa.email, tos.join(', '), +lm.internalDate, msgs.length, trust && lm === trM ? fromAddrHTML(fa.email, trust.r, trust.known) : ''); })()}
     <h1 class="thread-title">${esc(subject)}</h1>
     <div class="thread-chips">${chips}</div>
+    ${trust ? trustBanner(trust.r) : ''}
     ${(() => { const other = msgs.map(m => parseAddr(hdr(m, 'From'))).filter(a => a.email && !isMe(a.email)).pop() || splitAddrs(hdr(lastM, 'To')).map(parseAddr).find(a => a.email && !isMe(a.email)); return other ? contactLink(other.name, other.email.toLowerCase()) : ''; })()}
     ${labels.has('TRASH') ? trashBar(1) : keepBar([...labels].map(l => l === 'SPAM' ? 'SPAM' : (labelById(l) || {}).name || ''))}
     ${unsubH ? '<div class="unsub-bar"><span>Mail de liste de diffusion</span><button class="btn" id="t-unsub">Se désabonner</button></div>' : ''}
@@ -96,6 +102,7 @@ async function renderThread(id) {
       <button class="btn" id="r-fwd">Transférer</button>
     </div>`;
   $('#back').onclick = e => { e.preventDefault(); goBack(); };
+  afterTrust(trust);
   const box = $('#msgs');
   // le plus récent en haut (ouvert), les plus anciens en dessous
   msgs.slice().reverse().forEach((m, i) => box.appendChild(messageEl(m, i === 0 || (m.labelIds || []).includes('UNREAD'))));
@@ -147,11 +154,15 @@ async function renderFree(folder, uid) {
   if (!m.seen) { rapi('/free/flags', { method: 'POST', body: { folder, uids: [uid], seen: true } }).then(() => { ixTell([id], 'read'); badgeNow(1); }).catch(e => { if (isNetErr(e)) queueAction({ t: 'fflags', body: { folder, uids: [uid], seen: true } }); }); patchCached(id, i => Object.assign({}, i, { unread: false })); }
   state.freeMsg = m;
   const fMine = isMe(m.from.email) || /^(sent|envoy|[ée]l[ée]ments envoy)/i.test(folder.split(/[/.]/).pop());
+  let trust = null;
+  if (!fMine && m.from.email) { const known = knownAddr(m.from.email), html = fixMojibake(m.html), text = fixMojibake(m.text);
+    trust = { r: trustCheck({ name: m.from.name, email: m.from.email, subject: m.subject, auth: m.auth, replyTo: m.replyTo, html, text, known }), known, html, text }; }
   v.innerHTML = `
     <div class="top th-top"><a class="back" href="#" id="back">${ICON.back}Retour</a><button class="icon-btn flag-btn ${m.flagged ? 'on' : ''}" id="t-flag" aria-pressed="${!!m.flagged}" aria-label="${m.flagged ? 'Ne plus suivre' : 'Suivre ce mail'}">${m.flagged ? ICON.flagOn : ICON.flag}</button>${FS_CTL}</div>
-    ${senderTop(m.from.name || m.from.email, m.from.email, (m.to || '') + (m.cc ? ', ' + m.cc : ''), m.date, 1)}
+    ${senderTop(m.from.name || m.from.email, m.from.email, (m.to || '') + (m.cc ? ', ' + m.cc : ''), m.date, 1, trust ? fromAddrHTML(m.from.email, trust.r, trust.known) : '')}
     <h1 class="thread-title">${esc(m.subject)}</h1>
     <div class="thread-chips"><span class="chip acc-free">Free</span><span class="chip">${esc(folder === 'INBOX' ? 'Réception' : isTrashFolder(folder) ? 'Corbeille' : folder)}</span></div>
+    ${trust ? trustBanner(trust.r) : ''}
     ${(() => { if (m.from.email && !isMe(m.from.email)) return contactLink(m.from.name, m.from.email.toLowerCase()); const t = splitAddrs(m.to || '').map(parseAddr).find(a => a.email && !isMe(a.email)); return t ? contactLink(t.name, t.email.toLowerCase()) : ''; })()}
     ${isTrashFolder(folder) ? trashBar(1) : keepBar([folder.normalize('NFC').split(/[/.]/).pop()])}
     ${m.unsub ? '<div class="unsub-bar"><span>Mail de liste de diffusion</span><button class="btn" id="t-unsub">Se désabonner</button></div>' : ''}
@@ -184,6 +195,7 @@ async function renderFree(folder, uid) {
       <button class="btn" id="r-fwd">Transférer</button>
     </div>`;
   $('#back').onclick = e => { e.preventDefault(); goBack(); };
+  afterTrust(trust);
   const att = a => a.data ? Promise.resolve(a.data) : cachedFetch('fatt:' + folder + ':' + uid + ':' + a.idx, () => rapi('/free/attachment?' + new URLSearchParams({ folder, uid, idx: a.idx })).then(r => r.data), 'att').then(d => { a.data = d; return d; });
   renderBody(null, $('#msgs .content'), { acc: { html: fixMojibake(m.html), text: fixMojibake(m.text), att: m.attachments || [] }, att, src: { acc: 'free', folder, uid }, ctx: { date: m.date, hints: [isTrashFolder(folder) || /^inbox$/i.test(folder) ? '' : String(folder).split(/[/.]/).pop()].filter(Boolean) } });
   const move = async (to, label) => { hideGone([id]); patchCached(id, () => null); goBack(); toast(label); try { await rapi('/free/move', { method: 'POST', body: { folder, uids: [uid], to } }); badgeNow(0); } catch (e) { if (isNetErr(e)) queueAction({ t: 'act', ids: [id], kind: to === 'TRASH' ? 'trash' : 'archive' }); else { gone.delete(id); toast('Free : ' + e.message); refreshVisibleList(); } } };
@@ -296,10 +308,10 @@ function goBack() {
 window.addEventListener('hashchange', () => { state.cameFromApp = true; });
 
 /* Expéditeur en tête du mail : qui, à qui, quand, avant tout le reste */
-function senderTop(name, email, to, date, n) {
+function senderTop(name, email, to, date, n, addr) {
   const me = isMe(email);
   return `<div class="sender-top"><span class="avatar" aria-hidden="true">${esc(initials(name || email || '?'))}</span>
-    <span class="meta"><span class="from">${esc(me ? 'Moi' : name || email)}</span><span class="to rcps open">${splitAddrs(to || '').map((x, i) => `<span class="rcp">${i ? '' : 'à '}${esc(isMe(parseAddr(x).email) || /^moi$/i.test(x.trim()) ? 'moi' : x.trim())}</span>`).join('') || 'à …'}</span></span>
+    <span class="meta"><span class="from">${esc(me ? 'Moi' : name || email)}</span>${addr || ''}<span class="to rcps open">${splitAddrs(to || '').map((x, i) => `<span class="rcp">${i ? '' : 'à '}${esc(isMe(parseAddr(x).email) || /^moi$/i.test(x.trim()) ? 'moi' : x.trim())}</span>`).join('') || 'à …'}</span></span>
     <span class="date">${esc(fmtDate(date, true))}</span></div>`;
 }
 /* Destinataires : un par ligne (tous visibles une fois le mail ouvert ; « +2 » quand il est replié) */

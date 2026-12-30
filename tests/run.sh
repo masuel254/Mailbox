@@ -16,7 +16,7 @@ start node tests/fake/dropbox.js
 rm -f /tmp/dbx_up.json
 start python3 -m http.server 8765
 sleep 1
-PORT=8899 RELAY_TOKEN=s DATA_DIR="$T/data" PUBLIC_URL=http://localhost:8899 APP_URL=http://localhost:8765/ GOOGLE_CLIENT_ID=x GOOGLE_CLIENT_SECRET=y \
+PORT=8899 RELAY_TOKEN=s PHISH_FEEDS=http://localhost:8765/tests/fake/phish.txt DATA_DIR="$T/data" PUBLIC_URL=http://localhost:8899 APP_URL=http://localhost:8765/ GOOGLE_CLIENT_ID=x GOOGLE_CLIENT_SECRET=y \
 VAPID_PUBLIC=BKHlxRD22tWecylvGKhIrPA4MtWqU3btOZ7sXJvE25WtlIRr8vP2WD0wNDASiS4l0vq579InppYsR-lY_lTgJjM VAPID_PRIVATE=VDZf5ij3KKs5Ro6JNdah9KWlTg1bbT8g2P9ksUMTiZY \
 FREE_IMAP_HOST=localhost FREE_IMAP_PORT=1143 FREE_IMAP_SECURE=false FREE_SMTP_HOST=localhost FREE_SMTP_PORT=1025 FREE_SMTP_SECURE=false \
 AI_URL=http://localhost:8977/v1/chat/completions TT_URL=http://localhost:8980/api/v1 DBX_API=http://localhost:8896 DBX_CONTENT=http://localhost:8896 DBX_WEB=http://localhost:8896 ENC_KEY=ae5f5c0c7ee768fb907caf058ce00e6f90c89877dc5884d2da5333f72e71f961 \

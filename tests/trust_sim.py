@@ -1,0 +1,49 @@
+"""Anti-arnaque : bandeau vert / orange / rouge sous le titre, adresse de l'expéditeur visible, liens comparés aux listes publiques via le relais. TEST=trust_sim.py sh tests/run.sh"""
+import json, sys, urllib.request, asyncio
+from playwright.async_api import async_playwright
+hdr = open('tests/today_sim.py').read().split('fails = []')[0]
+ns = {'__file__': 'tests/today_sim.py'}; exec(hdr.split('"""', 2)[2], ns)
+fails = []
+def check(c, w):
+    print(('ok   ' if c else 'ÉCHEC ') + w)
+    if not c: fails.append(w)
+r = urllib.request.Request('http://localhost:8899/trust/check', data=json.dumps({'hosts': ['faux-ameli-remboursement.example', 'www.secure-paypa1.example', 'monespacesante.fr']}).encode(), headers={'Authorization': 'Bearer s', 'Content-Type': 'application/json'})
+res = json.loads(urllib.request.urlopen(r, timeout=30).read())
+check(sorted(res['listed']) == ['faux-ameli-remboursement.example', 'www.secure-paypa1.example'], 'relais : sites signalés trouvés ' + str(res))
+r = urllib.request.Request('http://localhost:8899/free/list?folder=INBOX', headers={'Authorization': 'Bearer s'})
+items = json.loads(urllib.request.urlopen(r, timeout=30).read())['items']
+async def ui():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(); pg = await b.new_page(viewport={'width': 390, 'height': 844}, color_scheme='dark')
+        errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        for s_ in (ns['mock'], ns['G'], ns['SET']): await pg.add_init_script(s_)
+        await pg.goto(ns['APP']); await pg.wait_for_timeout(2500)
+        lv = lambda o: pg.evaluate('o => trustCheck(o).level', o)
+        ok = {'name': 'Mon espace santé', 'email': 'ne-pas-repondre@monespacesante.fr', 'subject': 'Un nouveau document',
+              'auth': 'mx.google.com; dkim=pass header.i=@monespacesante.fr; spf=pass smtp.mailfrom=x@monespacesante.fr; dmarc=pass (p=REJECT) header.from=monespacesante.fr',
+              'html': '<a href="https://am.monespacesante.fr/doc">Voir le document</a> <a href="https://www.monespacesante.fr/questions-frequentes">www.monespacesante.fr/questions-frequentes</a>'}
+        check(await lv(ok) == 'ok', 'vrai mail Mon espace santé : vert')
+        check(await lv(dict(ok, email='ameli.sante@gmail.com', auth='mx.google.com; dkim=pass header.i=@gmail.com; spf=pass; dmarc=pass header.from=gmail.com')) == 'bad', 'nom « Mon espace santé » mais adresse Gmail : rouge')
+        check(await lv(dict(ok, email='info@ameli-remb.xyz', auth='mx.google.com; dkim=pass header.i=@ameli-remb.xyz; dmarc=pass')) == 'bad', 'nom officiel mais domaine inconnu : rouge')
+        check(await lv(dict(ok, auth='mx.google.com; spf=fail; dkim=fail; dmarc=fail')) == 'bad', 'contrôle d’authenticité raté : rouge')
+        check(await lv({'name': 'Boutique', 'email': 'a@shop.example', 'auth': 'mx.google.com; dkim=pass header.i=@shop.example; dmarc=pass', 'html': '<a href="https://evil.example/x">www.shop.example</a>'}) == 'warn', 'lien qui annonce un autre site : orange')
+        check(await lv({'name': 'Inconnu', 'email': 'a@b.example', 'text': 'Votre compte sera suspendu sous 24h'}) == 'warn', 'pression sans vérification : orange')
+        check(await lv({'name': 'Rémi', 'email': 'remi@b.example', 'auth': 'mx.google.com; spf=pass smtp.mailfrom=remi@b.example', 'text': 'Salut', 'known': True}) == 'ok', 'contact connu : vert')
+        # Mail Free ouvert : adresse sous le nom et bandeau
+        m = items[0]; print('  (mail Free :', {k: m.get(k) for k in ('from','fromEmail','subject')}, ')')
+        await pg.goto(ns['APP'] + '#/free/INBOX/' + str(m['uid'])); await pg.wait_for_timeout(3500)
+        check(await pg.locator('.sender-top .from-addr b').count() == 1, 'adresse de l’expéditeur affichée, domaine en gras')
+        check(await pg.locator('#trust').count() == 1, 'bandeau de vérification présent')
+        await pg.click('#trust .tr-head'); await pg.wait_for_timeout(300)
+        check(await pg.locator('#tr-more').is_visible(), 'bandeau touché : détail déplié')
+        # faux mail rendu à la main : lien signalé par le relais
+        await pg.evaluate("""() => { const t = { r: trustCheck({ name: 'Ameli', email: 'service@ameli.fr', auth: 'dmarc=pass header.from=ameli.fr', html: '<a href="https://faux-ameli-remboursement.example/login">Me rembourser</a>' }), html: '<a href="https://faux-ameli-remboursement.example/login">x</a>' };
+          document.querySelector('#trust').outerHTML = trustBanner(t.r); afterTrust(t); }""")
+        await pg.wait_for_timeout(1500)
+        check(await pg.locator('#trust.bad').count() == 1, 'lien présent dans les listes anti-arnaque : rouge')
+        await pg.click('#trust .tr-head'); await pg.wait_for_timeout(300)
+        await pg.screenshot(path='/tmp/trust.png')
+        check(not errs, 'aucune erreur JavaScript ' + (errs[0] if errs else ''))
+        await b.close()
+asyncio.run(ui())
+print('\nTOUT EST BON' if not fails else '\nÉCHEC'); sys.exit(1 if fails else 0)

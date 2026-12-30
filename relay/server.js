@@ -24,6 +24,7 @@ const C = {
   vapidSubject: process.env.VAPID_SUBJECT || 'mailto:admin@example.com',
   dataDir: process.env.DATA_DIR || '/data',
   gBase: process.env.GAPI_BASE || 'https://gmail.googleapis.com',
+  phishFeeds: (process.env.PHISH_FEEDS || 'https://openphish.com/feed.txt https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE.txt').split(/\s+/).filter(Boolean),
   dbxApi: process.env.DBX_API || 'https://api.dropboxapi.com', dbxContent: process.env.DBX_CONTENT || 'https://content.dropboxapi.com', dbxWeb: process.env.DBX_WEB || 'https://www.dropbox.com',
   oauthUrl: process.env.GOAUTH_URL || 'https://oauth2.googleapis.com/token',
   pollMs: +(process.env.POLL_SECONDS || 60) * 1000,
@@ -495,6 +496,31 @@ async function aiSearch(question, today) {
   if (!out) throw Object.assign(new Error('Réponse de l’IA illisible, reformule'), { code: 502 });
   return { q: String(out.q).slice(0, 300), resume: String(out.resume || '').slice(0, 200) };
 }
+/* ---------- Listes publiques de sites d'hameçonnage (4.39) ----------
+   OpenPhish (communauté, mise à jour toutes les 12 h) et Phishing.Database.
+   Téléchargées deux fois par jour sur le relais ; l'appli n'envoie que les noms de sites des liens d'un mail. */
+const phish = { hosts: new Set(), at: 0, n: 0, err: '' };
+async function phishLoad() {
+  const next = new Set(); let ok = 0;
+  for (const u of C.phishFeeds) {
+    try {
+      const r = await fetch(u, { signal: AbortSignal.timeout(60000), headers: { 'User-Agent': 'MailBox-relay' } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const t = await r.text();
+      t.split(/\r?\n/).forEach(l => { l = l.trim().toLowerCase(); if (!l || l[0] === '#') return; const h = /^[a-z]+:\/\//.test(l) ? (l.match(/^[a-z]+:\/\/([^/:?#]+)/) || [])[1] : l.split(/[/\s]/)[0]; if (h && h.includes('.')) next.add(h.replace(/^www\./, '')); });
+      ok++;
+    } catch (e) { phish.err = String(e.message || e).slice(0, 120); }
+  }
+  if (ok) { phish.hosts = next; phish.at = Date.now(); phish.n = next.size; phish.err = ok === C.phishFeeds.length ? '' : phish.err; }
+}
+function phishHit(h) {
+  h = String(h || '').toLowerCase().replace(/^www\./, '');
+  for (let x = h; x.includes('.'); x = x.slice(x.indexOf('.') + 1)) if (phish.hosts.has(x)) return x;
+  return '';
+}
+setTimeout(() => phishLoad().catch(() => {}), 5000);
+setInterval(() => phishLoad().catch(() => {}), 12 * 3600e3).unref();
+
 async function freeMessage(folderKey, uid) {
   return withImap(async client => {
     const folder = await resolveFolder(client, folderKey);
@@ -509,6 +535,7 @@ async function freeMessage(folderKey, uid) {
         date: +(p.date || Date.now()), html: p.html || null, text: p.text || '', messageId: p.messageId || '', references: [].concat(p.references || []).join(' '),
         seen: m.flags.has('\\Seen'), flagged: m.flags.has('\\Flagged'),
         unsub: headerText(m.source, 'List-Unsubscribe'),
+        auth: headerText(m.source, 'Authentication-Results') || headerText(m.source, 'ARC-Authentication-Results') || (headerText(m.source, 'Received-SPF') ? 'spf=' + (headerText(m.source, 'Received-SPF').match(/^\s*(\w+)/) || [, ''])[1].toLowerCase() : ''),
         unsubPost: headerText(m.source, 'List-Unsubscribe-Post'),
         attachments: (p.attachments || []).map((a, i) => ({ idx: i, name: a.filename || 'piece-jointe-' + (i + 1), mime: a.contentType, size: a.size, cid: a.cid || '', data: a.size < 300000 && a.cid ? a.content.toString('base64') : undefined,
           // Images intégrées au corps HTML (logos, pictos d'une newsletter) : déjà affichées dans le mail, pas de vraies pièces jointes
@@ -1035,7 +1062,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.37.7';
+const RELAY_V = '4.39.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
@@ -2164,6 +2191,11 @@ const routes = {
     return { items: out.sort((a, b) => b.sc - a.sc).slice(0, 8) };
   },
   // Adresses d'un mail envoyé depuis l'appli (Gmail) : dans le carnet tout de suite
+  'POST /trust/check': async (q, b) => {
+    if (!phish.at && C.phishFeeds.length) await phishLoad().catch(() => {});
+    const hosts = [...new Set([].concat(b.hosts || []).map(h => String(h).toLowerCase().slice(0, 253)))].slice(0, 80);
+    return { listed: hosts.map(h => ({ h, hit: phishHit(h) })).filter(x => x.hit).map(x => x.h), n: phish.n, at: phish.at, err: phish.err };
+  },
   'POST /contacts/seen': async (q, b) => {
     if (!S.contacts || !S.contacts.list) return { ok: false };
     String(b.addrs || '').split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).slice(0, 50).forEach(a => addContact(a.trim(), Date.now(), !!b.sent));

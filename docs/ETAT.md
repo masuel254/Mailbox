@@ -28,6 +28,8 @@
 
 ## À suivre (pas encore confirmé sur le vrai iPhone)
 
+- Anti-arnaque 4.39 : bandeau sur de vrais mails Gmail et Free (Free fournit-il Authentication-Results ? sinon bandeau gris « non vérifiable »), listes chargées sur le VPS.
+
 1. **Raccourci Google Maps** : créé par Samuel le 9 déc. (URL, POST, en-tête Authorization, corps JSON `url` = Entrée du raccourci, reçu depuis Feuille partagée). Premier essai réel pas encore confirmé. Vérifier aussi que le relais a bien été mis à jour (commande Termius).
 2. **Dropbox** : connexion OK ; premier enregistrement réel d'une pièce jointe pas encore confirmé.
 3. **Barre du bas** (4.30.2) : à confirmer après quelques jours d'usage ; s'il y a un souci, demander la capture du diagnostic.
@@ -41,6 +43,8 @@
 
 ## Dernières versions
 
+
+- **4.39.0** : anti-arnaque (choix A). `js/trust.js` : `trustCheck` (Authentication-Results SPF/DKIM/DMARC, nom d'organisme vs domaine officiel `TRUST_BRANDS`, Reply-To, liens trompeurs/raccourcis/punycode, mots de pression, contact connu), bandeau `#trust` sous le titre (vert/orange/rouge/gris, dépliable), adresse de l'expéditeur sous le nom (`fromAddrHTML`, domaine en gras, orange si incohérent, toucher = copier). Relais : flux OpenPhish + Phishing.Database téléchargés toutes les 12 h (`PHISH_FEEDS`), `POST /trust/check` ; `/free/message` renvoie `auth`. Test `trust_sim.py`.
 
 - **4.38.0** : visionneuse de pièces jointes (PDF, images) : boutons Enregistrer (feuille de partage iOS, « Enregistrer dans Fichiers » ; `saveToFiles`) et Imprimer (pages rendues envoyées à AirPrint ; `printViewer`, `#print-file`, CSS print), Partager gardé. Test dans `pics_sim.py`.
 - **4.37.9** : 4.37.8 annulée à la demande de Samuel (suggestions de nouveau sous la ligne du champ). Ligne « Copie, copie cachée » montrée comme un accordéon : « + Ajouter Copie / Cachée » et « Ouvrir / Masquer » avec la flèche dans un rond.

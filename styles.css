@@ -1075,3 +1075,25 @@ body.hd-min .sticky-head .home-seg{display:none}
   body.printing-file #print-file img{display:block;width:100%;height:auto;page-break-after:always;break-after:page}
   body.printing-file #print-file img:last-child{page-break-after:auto;break-after:auto}
 }
+
+/* 4.39 : vérification anti-arnaque (bandeau sous le titre) et adresse de l'expéditeur */
+.from-addr{all:unset;cursor:pointer;display:block;font-size:.82rem;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:1px 0 2px}
+.from-addr b{color:var(--strong);font-weight:700}
+.from-addr.warn,.from-addr.warn b{color:#F2B84B}
+.fa-known{display:inline-block;margin-left:8px;padding:0 7px;border-radius:9px;font-size:.72rem;background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.trust{--tc:var(--muted);border:1px solid color-mix(in srgb,var(--tc) 45%,transparent);background:color-mix(in srgb,var(--tc) 11%,transparent);border-radius:14px;margin:4px 0 12px}
+.trust.ok{--tc:var(--ok)}.trust.warn{--tc:#F2B84B}.trust.bad{--tc:var(--danger)}
+.trust.bad{border-width:1.5px}
+.tr-head{all:unset;box-sizing:border-box;width:100%;display:flex;gap:10px;align-items:center;padding:10px 12px;cursor:pointer}
+.tr-ic{flex:none;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.9rem;background:var(--tc);color:var(--bg)}
+.tr-txt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.tr-txt b{color:var(--tc);font-size:.95rem}
+.tr-txt span{color:var(--muted);font-size:.8rem}
+.tr-chev{flex:none;color:var(--muted);font-size:1.3rem;transition:transform .2s}
+.trust.open .tr-chev{transform:rotate(90deg)}
+.tr-more{padding:0 12px 10px 48px}
+.tr-more ul{list-style:none;margin:0;padding:0}
+.tr-more li{display:flex;gap:8px;font-size:.84rem;color:var(--text);padding:3px 0;line-height:1.35}
+.tr-more li span{flex:none;width:14px;font-weight:800}
+.tr-more li.ok span{color:var(--ok)}.tr-more li.warn span{color:#F2B84B}.tr-more li.bad span{color:var(--danger)}.tr-more li.unk span{color:var(--muted)}
+.tr-tip{margin:8px 0 0;font-size:.82rem;color:var(--tc)}

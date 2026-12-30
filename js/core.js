@@ -2,9 +2,9 @@
    Le code est découpé par domaine ; les fichiers sont chargés dans l'ordre de index.html et partagent la même portée. */
 'use strict';
 
-const APP_VERSION = '4.38.0';
-const RELAY_LATEST = '4.37.7';
-const APP_DATE = '28/12/2026';
+const APP_VERSION = '4.39.0';
+const RELAY_LATEST = '4.39.0';
+const APP_DATE = '30/12/2026';
 
 const SCOPE = 'https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.settings.basic';
 const BLOCK_LABEL = 'Indésirables';
