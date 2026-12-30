@@ -64,15 +64,21 @@ function hostOf(u) { try { return new URL(u, 'https://x.invalid').hostname.toLow
 
 /* Résultat du contrôle d'authenticité (en-tête Authentication-Results) */
 function authOf(raw, fromDom) {
-  const s = String(raw || '').toLowerCase();
+  // les commentaires entre parenthèses (« (2048-bit key; unprotected) ») contiennent parfois des « ; » : on les retire
+  let s = String(raw || '').toLowerCase().replace(/\([^()]*\)/g, ' ').replace(/\s+/g, ' ');
   if (!s) return { known: false };
-  const v = k => (s.match(new RegExp('\\b' + k + '=(\\w+)')) || [])[1] || '';
-  const dkimDoms = [...s.matchAll(/dkim=pass[^;]*?header\.(?:i|d)=@?([a-z0-9.-]+)/g)].map(x => x[1]);
-  const dmarc = v('dmarc'), spf = v('spf'), dkim = v('dkim');
-  const aligned = dkimDoms.some(d => baseDom(d) === baseDom(fromDom));
-  const ok = dmarc === 'pass' || aligned || (spf === 'pass' && !dmarc && (s.match(/smtp\.mailfrom=@?[^\s;]*?([a-z0-9-]+\.[a-z.]+)\b/) || [])[1] && baseDom((s.match(/smtp\.mailfrom=[^\s;@]*@?([a-z0-9.-]+)/) || [])[1]) === baseDom(fromDom));
-  const fail = dmarc === 'fail' || (spf === 'fail' && dkim !== 'pass') || (/(softfail|fail)/.test(spf) && dkim === 'fail');
-  return { known: !!(dmarc || spf || dkim), ok: ok && !fail, fail };
+  const parts = s.split(';').map(x => x.trim());
+  const res = k => { const p = parts.find(x => x.startsWith(k + '=')); return p ? (p.match(/^\w+=(\w+)/) || [])[1] || '' : ''; };
+  const prop = (k, re) => parts.filter(x => x.startsWith(k + '=')).map(x => (x.match(re) || [])[1] || '').filter(Boolean);
+  const dmarc = res('dmarc'), spf = res('spf'), dkim = res('dkim');
+  const dkimOk = parts.filter(x => /^dkim=pass/.test(x)).map(x => (x.match(/header\.(?:d|i)=@?([a-z0-9.-]+)/) || [])[1] || '').filter(Boolean);
+  const spfDom = prop('spf', /smtp\.(?:mailfrom|helo)=(?:[^\s@]*@)?([a-z0-9.-]+)/)[0] || '';
+  const fb = baseDom(fromDom);
+  const aligned = dkimOk.some(d => baseDom(d) === fb);
+  const spfAligned = spf === 'pass' && spfDom && baseDom(spfDom) === fb;
+  const fail = dmarc === 'fail' || (/^(fail|softfail)$/.test(spf) && dkim !== 'pass');
+  const ok = !fail && (dmarc === 'pass' || aligned || spfAligned);
+  return { known: !!(dmarc || spf || dkim), ok, fail, dmarc, spf, dkim };
 }
 
 /* Liens du mail : leur destination réelle, et les textes qui annoncent un autre site */
@@ -105,7 +111,7 @@ function trustCheck(info) {
   const au = authOf(info.auth, dom);
   if (au.fail) add('bad', 'Le contrôle d’authenticité a échoué : ce mail ne vient sans doute pas de ' + (dom || 'cette adresse'));
   else if (au.ok) add('ok', 'Adresse d’envoi vérifiée : le mail vient bien de ' + base);
-  else if (au.known) add('warn', 'Adresse d’envoi non confirmée par le contrôle d’authenticité');
+  else if (au.known) add('unk', 'Le contrôle d’authenticité ne confirme pas l’adresse, sans la contredire');
   else add('unk', info.acc === 'free' ? 'Free n’a pas transmis de contrôle d’authenticité pour ce mail' : 'Pas de contrôle d’authenticité disponible pour ce mail');
 
   // 2. nom affiché qui imite un organisme
@@ -163,7 +169,7 @@ function trustBanner(r) {
       <span class="tr-ic" aria-hidden="true">${TRUST_ICON[r.level]}</span>
       <span class="tr-txt"><b>${TRUST_TITLE[r.level]}</b><span>${esc(first)}</span></span>
       <span class="tr-chev" aria-hidden="true">›</span></button>
-    <div class="tr-more" id="tr-more" hidden><ul>${r.reasons.map(x => `<li class="${x.lvl}"><span aria-hidden="true">${x.lvl === 'ok' ? '✓' : x.lvl === 'bad' ? '✕' : '!'}</span>${esc(x.t)}</li>`).join('') || '<li class="unk"><span aria-hidden="true">?</span>Rien à signaler, mais rien de confirmé non plus</li>'}</ul>${tips}</div></div>`;
+    <div class="tr-more" id="tr-more" hidden><ul>${r.reasons.map(x => `<li class="${x.lvl}"><span aria-hidden="true">${x.lvl === 'ok' ? '✓' : x.lvl === 'bad' ? '✕' : '!'}</span>${esc(x.t)}</li>`).join('') || '<li class="unk"><span aria-hidden="true">?</span>Rien à signaler, mais rien de confirmé non plus</li>'}</ul>${tips}${r.info && r.info.auth ? `<details class="tr-raw"><summary>Détail technique</summary><code>${esc(String(r.info.auth).slice(0, 600))}</code></details>` : ''}</div></div>`;
 }
 function wireTrust(root) {
   const b = $('#trust .tr-head', root || document); if (!b) return;

@@ -29,6 +29,10 @@ async def ui():
         check(await lv({'name': 'Boutique', 'email': 'a@shop.example', 'auth': 'mx.google.com; dkim=pass header.i=@shop.example; dmarc=pass', 'html': '<a href="https://evil.example/x">www.shop.example</a>'}) == 'warn', 'lien qui annonce un autre site : orange')
         check(await lv({'name': 'Inconnu', 'email': 'a@b.example', 'html': 'Votre compte sera suspendu sous 24h <a href="https://autre.example/x">ici</a>'}) == 'warn', 'pression + lien vers un autre site : orange')
         check(await lv({'acc': 'free', 'name': 'REMI LEFEBVRE', 'email': 'remi@garage.example', 'html': 'C’est urgent, merci <a href="https://www.garage.example">www.garage.example</a>'}) == 'unk', 'collègue qui écrit « urgent », liens vers son propre site : pas orange')
+        free = 'smtp6-g21.free.fr; dkim=pass (2048-bit key; unprotected) header.d=garage.example header.i=@garage.example header.b="abc"; dkim-atps=neutral'
+        check(await lv({'acc': 'free', 'name': 'REMI', 'email': 'remi@garage.example', 'auth': free, 'text': 'Bonjour'}) == 'ok', 'en-tête Free avec « (… ; unprotected) » : vert')
+        check(await lv({'acc': 'free', 'name': 'REMI', 'email': 'remi@garage.example', 'auth': 'spf=pass', 'text': 'Bonjour'}) != 'bad', 'SPF seul sans domaine : pas rouge')
+        check(await lv({'name': 'X', 'email': 'a@shop.example', 'auth': 'mx; spf=pass smtp.mailfrom=bounce@mail.shop.example; dkim=none', 'text': 'x'}) == 'ok', 'SPF aligné sur le domaine : vert')
         check(await lv({'name': 'Rémi', 'email': 'remi@b.example', 'auth': 'mx.google.com; spf=pass smtp.mailfrom=remi@b.example', 'text': 'Salut', 'known': True}) == 'ok', 'contact connu : vert')
         # Mail Free ouvert : adresse sous le nom et bandeau
         m = items[0]; print('  (mail Free :', {k: m.get(k) for k in ('from','fromEmail','subject')}, ')')

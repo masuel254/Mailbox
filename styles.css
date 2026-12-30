@@ -1097,3 +1097,4 @@ body.hd-min .sticky-head .home-seg{display:none}
 .tr-more li span{flex:none;width:14px;font-weight:800}
 .tr-more li.ok span{color:var(--ok)}.tr-more li.warn span{color:#F2B84B}.tr-more li.bad span{color:var(--danger)}.tr-more li.unk span{color:var(--muted)}
 .tr-tip{margin:8px 0 0;font-size:.82rem;color:var(--tc)}
+.tr-raw{margin-top:8px;font-size:.75rem;color:var(--dim)}.tr-raw summary{cursor:pointer}.tr-raw code{display:block;margin-top:4px;word-break:break-all;white-space:pre-wrap;font-size:.72rem}
