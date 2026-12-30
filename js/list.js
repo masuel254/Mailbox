@@ -298,11 +298,22 @@ function summarize(t) {
   };
 }
 
+/* 4.41 : dans la liste, on voit d'emblée si un mail est classé (icône dossier et nom du dossier)
+   ou pas (« Non classé » en gris ; le toucher ouvre la fenêtre Classer) */
+const INBOXISH = /^(INBOX|UNREAD|STARRED|today)$/;
+function folderChips(it, curKey) {
+  let labs = (it.labels || []).map(id => labelById(id)).filter(l => l && l.name !== BLOCK_LABEL && l.id !== curKey);
+  // le dossier parent (ajouté avec le sous-dossier) n'est pas répété : « Direct Assurance » suffit
+  labs = labs.filter(l => !labs.some(o => o !== l && o.name.startsWith(l.name + '/')));
+  if (labs.length) return labs.map(l => `<span class="chip lab fold" style="--c:${esc(labelColor(l))}" title="${esc(l.name)}">${ICON.folderOk || ''}${esc(l.name.split('/').pop())}</span>`).join('');
+  if (it.spam || it.sentByMe && it.count < 2 || !INBOXISH.test(curKey || 'INBOX') || it.acc === 'free' && it.folder && it.folder !== 'INBOX') return '';
+  return `<span class="chip unfiled" role="button" data-file="${esc(it.id)}" aria-label="Non classé : classer ce mail">${ICON.folderAdd || ''}Non classé</span>`;
+}
 function itemHTML(it, cls, sentView) {
   const who = sentView && it.to ? 'À : ' + it.to : it.from;
   const curKey = keyOf(state.current);
   const blocked = it.folder === BLOCK_LABEL || it.labels.some(id => (labelById(id) || {}).name === BLOCK_LABEL);
-  const chips = (/^(SEARCH$|S:)/.test(curKey) ? (sentView ? '<span class="chip dir-out">↗ Envoyé</span>' : '<span class="chip dir-in">↙ Reçu</span>') : '') + (it.spam ? '<span class="chip blocked">Spam</span>' : blocked ? '<span class="chip blocked">Bloqué</span>' : '') + it.labels.map(id => { const l = labelById(id); return l && l.name !== BLOCK_LABEL && id !== curKey ? `<span class="chip lab" style="--c:${esc(labelColor(l))}">${esc(l.name)}</span>` : ''; }).join('');
+  const chips = (/^(SEARCH$|S:)/.test(curKey) ? (sentView ? '<span class="chip dir-out">↗ Envoyé</span>' : '<span class="chip dir-in">↙ Reçu</span>') : '') + (it.spam ? '<span class="chip blocked">Spam</span>' : blocked ? '<span class="chip blocked">Bloqué</span>' : '') + folderChips(it, curKey);
   const sel = state.sel && state.sel.has(it.id) ? ' sel' : '';
   const href = it.acc === 'free' ? '#/free/' + encodeURIComponent(it.folder) + '/' + it.uid : '#/thread/' + encodeURIComponent(it.id);
   const sizeChip = state.showSize && it.size ? `<span class="chip size">${it.size >= 1048576 ? (it.size / 1048576).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(it.size / 1024)) + ' Ko'}</span>` : '';
@@ -331,7 +342,7 @@ function setLocal(ids, p) { const t = Date.now() + 600000; ids.forEach(id => loc
 function confirmLocal(items, since) {
   if (!localPatch.size) return;
   const byId = new Map(items.map(i => [i.id, i]));
-  for (const [id, x] of localPatch) { const i = byId.get(id); if (i && since > x.at + 1500 && Object.keys(x.p).every(k => i[k] === x.p[k])) localPatch.delete(id); }
+  for (const [id, x] of localPatch) { const i = byId.get(id); if (i && since > x.at + 1500 && Object.keys(x.p).every(k => JSON.stringify(i[k]) === JSON.stringify(x.p[k]))) localPatch.delete(id); }
 }
 function withLocal(items) {
   if (!localPatch.size) return items;
@@ -548,6 +559,9 @@ function bindListGestures(list) {
   list.addEventListener('contextmenu', e => { if (e.target.closest('a.item')) e.preventDefault(); });
   list.addEventListener('click', e => {
     if (e.target.closest('[data-tray]')) return;
+    // « Non classé » : ouvre directement la fenêtre Classer, sans ouvrir le mail
+    const uf = e.target.closest('[data-file]');
+    if (uf && !state.sel) { e.preventDefault(); e.stopPropagation(); const it = findItem(uf.dataset.file); if (it) (it.acc === 'free' ? freeMoveSheet(it.id, it.folder, it.uid) : labelSheet(it.id, it.labels)); return; }
     // Toucher l'étoile retire le suivi, sans ouvrir le mail
     const st = e.target.closest('.star');
     if (st && !state.sel) { e.preventDefault(); e.stopPropagation(); const a = st.closest('a.item'); if (a) unstarRow(a.dataset.id); return; }

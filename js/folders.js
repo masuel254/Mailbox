@@ -53,9 +53,15 @@ async function labelSheet(threadId, current) {
     if (!add.length && !rem.length) return;
     try {
       await api('threads/' + threadId + '/modify', { method: 'POST', body: { addLabelIds: add, removeLabelIds: rem } });
-      Object.keys(state.lists).forEach(k => delete state.lists[k]);
+      // la liste montre tout de suite le nouveau classement (sans attendre que le relais relise Gmail)
+      const now = [...current].filter(id => /^Label_/.test(id) && !rem.includes(id)).concat(add.filter(id => /^Label_/.test(id)));
+      setLocal([threadId], { labels: [...new Set(now)] });
+      if (rem.includes('INBOX')) hideGone([threadId]);
+      Object.values(state.lists).forEach(d => (d.items || []).forEach(i => { if (i.id === threadId) i.labels = [...new Set(now)]; }));
+      rapi('/inbox?fresh=1').catch(() => {});
       toast('Classé');
-      if (rem.includes('INBOX')) goBack(); else renderThread(threadId);
+      const inThread = /^#\/thread\//.test(location.hash);
+      if (!inThread) reDraw(); else if (rem.includes('INBOX')) goBack(); else renderThread(threadId);
       badgeNow(0);
     } catch (e) { if (e.message !== 'auth') toast(e.message); }
   };
@@ -163,6 +169,7 @@ const GUIDE = [
     <p><b>👤 Tous les échanges avec…</b> (sous le titre d’un mail) : toute ta correspondance avec cette personne, dans les deux sens, Gmail et Free. <b>Retracer l’historique</b> y fait relire les échanges par l’IA : résumé, chronologie, engagements en cours et échéances (avec + Tâche).</p>
     <p><b>Réponse IA</b> ouvre Répondre avec le panneau ✨ : consigne facultative (« accepter jeudi, proposer 10 h »), ton et longueur, puis <b>Rédiger</b>. Ensuite : Autre version, Plus court, Plus formel ou Annuler. Le bouton ✨ en haut de l'écran Écrire fait la même chose pour un nouveau mail ; si tu as déjà tapé un brouillon, il devient <b>Mettre au propre mon texte</b>.</p>
     <p><b>Classer</b> : une suggestion 💡 apparaît en haut (là où sont déjà les mails de cet expéditeur, sinon « Suggérer un dossier »). La case <b>Toujours ranger…</b> crée une règle automatique pour les prochains mails.</p>
+    <p>Dans la liste Reçus, chaque mail montre son dossier (icône dossier et nom du dossier) ou <b>Non classé</b> en gris : touche « Non classé » pour le classer sans ouvrir le mail.</p>
     <p><b>Recherche</b> : écris une phrase dans la loupe (« la promo Devred de mon anniversaire », « mes plus gros mails »). Une longue phrase (« un gars est venu réparer mon portail il y a quelque temps, retrouve nos échanges ») part directement en recherche par le sens ; une phrase courte qui trouve moins de 3 mails y bascule toute seule sur la <b>recherche par le sens</b> : il déduit les expéditeurs probables, les synonymes et la période, examine jusqu’à 80 mails Gmail et Free, tous dossiers confondus, puis les classe en « Correspond le mieux » et « Peut-être aussi », avec la raison de chaque résultat. Si une personne ou une entreprise ressort, <b>Tous les échanges avec…</b> affiche toute votre correspondance.</p>
     <div class="tip">Ces fonctions envoient à Groq le texte du mail concerné, uniquement quand tu touches le bouton. Le rangement des dossiers n’envoie que leurs noms.</div>`],
   ['🔔', 'Pastille et notifications', `

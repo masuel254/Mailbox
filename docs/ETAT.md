@@ -44,6 +44,7 @@
 ## Dernières versions
 
 
+- **4.41.0** : liste (choix B) : puce dossier (icône + nom du dossier final, parent masqué) ou « Non classé » gris qui ouvre Classer (`folderChips`, `[data-file]`). Classer met la liste à jour tout de suite (`setLocal` labels, `hideGone`, `/inbox?fresh=1`). « Toujours garder » : la conversation ouverte sort entière du spam ; relais : conversations entières sorties du spam et règle Gmail « jamais dans le spam » (`removeLabelIds: SPAM`). Test `fold_sim.py`.
 - **4.40.3** : fausse alerte corrigée : liens réécrits par les filtres d'entreprise (Mailinblack, Mimecast, Proofpoint, Barracuda, Safe Links…, `LINK_GUARD`) ne comptent plus comme trompeurs ; l'IA ne peut plus mettre en rouge un correspondant connu et vérifié (orange au plus) et reçoit ce contexte.
 - **4.40.2** : adresse de l'expéditeur affichée en entier sous le nom, coupée proprement après les points et tirets (`wb`, `<wbr>`), site en gras.
 - **4.40.1** : anti-arnaque plus fin : nom affiché = celui de Samuel avec une autre adresse (rouge), extension inconnue (`TLD_OK`), nom de site sans voyelles, mail pas adressé à Samuel, liens vers hébergements gratuits (`FREEHOST`, ex. storage.googleapis.com), mots de pression en anglais ; 3 indices orange = rouge ; verdict de l'IA « arnaque » ou « douteux » recolore le bandeau.

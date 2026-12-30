@@ -32,6 +32,9 @@ function keepSheet(email, name) {
   $$('[data-keep]', $('#sheet')).forEach(b => b.onclick = async () => {
     $$('[data-keep]', $('#sheet')).forEach(x => x.disabled = true); b.textContent = 'En cours…';
     try {
+      // la conversation ouverte revient entière (y compris tes propres réponses, restées dans le spam avec elle)
+      const th = state.thread && /^#\/thread\//.test(location.hash) ? state.thread.id : null;
+      if (th) await api('threads/' + th + '/modify', { method: 'POST', body: { addLabelIds: ['INBOX'], removeLabelIds: ['SPAM'] } }).catch(() => {});
       const o = await rapi('/sender/keep', { method: 'POST', body: { target: b.dataset.keep, name, days: 7 } });
       closeSheet(); Object.keys(state.lists).forEach(k => delete state.lists[k]); blockedCacheReset();
       toast(o.pending ? 'C’est noté : Ménage IA ne le range plus. Ses anciens mails reviennent dans ta réception d’ici quelques minutes.' : (o.gmail + o.free) + ' mail(s) remis dans ta réception' + (o.rules ? ', ' + o.rules + ' règle(s) retirée(s)' : '')); goBack();

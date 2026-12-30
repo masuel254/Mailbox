@@ -1010,9 +1010,16 @@ async function senderKeep(target, name, days) {
     }
     // 2. Ses mails déjà rangés reviennent dans la réception
     const q = (days ? 'newer_than:' + days + 'd ' : '') + 'from:' + (isDom ? dom : target) + ' (label:"' + MENAGE + '" OR label:"' + BLOCK_LABEL + '" OR in:spam)';
-    const ids = []; let pg = null;
-    do { const r = (await gTry('messages?' + new URLSearchParams(Object.assign({ q, maxResults: 500, includeSpamTrash: true }, pg ? { pageToken: pg } : {})))) || {}; (r.messages || []).forEach(m => ids.push(m.id)); pg = r.nextPageToken; } while (pg && ids.length < 5000);
+    const ids = [], tids = new Set(); let pg = null;
+    do { const r = (await gTry('messages?' + new URLSearchParams(Object.assign({ q, maxResults: 500, includeSpamTrash: true }, pg ? { pageToken: pg } : {})))) || {}; (r.messages || []).forEach(m => { ids.push(m.id); tids.add(m.threadId); }); pg = r.nextPageToken; } while (pg && ids.length < 5000);
     for (let i = 0; i < ids.length; i += 1000) await gTry0(() => gapi('messages/batchModify', { method: 'POST', body: { ids: ids.slice(i, i + 1000), addLabelIds: ['INBOX'], removeLabelIds: labIds.concat('SPAM') } }));
+    // 4.41 : la conversation entière sort du spam (tes réponses y restaient avec elle)
+    for (const t of [...tids].slice(0, 200)) await gTry0(() => gapi('threads/' + t + '/modify', { method: 'POST', body: { removeLabelIds: ['SPAM'] } }));
+    // et Gmail ne le mettra plus dans le spam (règle « ne jamais envoyer dans le spam »)
+    const fl = (((await gTry('settings/filters')) || {}).filter || []);
+    const crit = isDom ? '@' + dom : target;
+    if (!fl.some(f => f.criteria && String(f.criteria.from || '').toLowerCase() === crit && (f.action && f.action.removeLabelIds || []).includes('SPAM')))
+      await gTry0(() => gapi('settings/filters', { method: 'POST', body: { criteria: { from: crit }, action: { removeLabelIds: ['SPAM'] } } }));
     out.gmail = ids.length;
   }
   // 3. Listes du relais : plus rangé ni bloqué, et accepté même si l'antispam de Free le classe en indésirable
@@ -1092,7 +1099,7 @@ async function pollFree() {
     return out;
   });
 }
-const RELAY_V = '4.40.0';
+const RELAY_V = '4.41.0';
 /* ---------- Index de la réception : source unique pour l'appli ----------
    Le relais tient la liste à jour (Gmail + Free) et l'appli la lit en un seul appel ; quand quelque chose change
    (nouveau mail, lu, supprimé, ailleurs ou dans l'appli), le numéro de version change et l'appli est prévenue tout de suite. */
