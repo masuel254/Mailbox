@@ -197,10 +197,12 @@ function wireTrust(root) {
 }
 
 /* Adresse de l'expéditeur sous son nom : domaine en gras, en orange s'il ne colle pas */
+// points de coupure possibles après les points, tirets et soulignés
+const wb = t => esc(t).replace(/([._-])/g, '$1<wbr>');
 function fromAddrHTML(email, r, known) {
   if (!email || isMe(email)) return '';
   const [loc, d] = String(email).toLowerCase().split('@');
-  return `<button class="from-addr${r && r.mismatch ? ' warn' : ''}" data-copy="${esc(email)}" aria-label="Copier l’adresse ${esc(email)}"><span class="fa-loc">${esc(loc)}</span><b>@${(() => { const bd = baseDom(d), sub = (d || '').slice(0, (d || '').length - bd.length); return (sub ? (sub.length > 12 ? '…' : esc(sub)) : '') + `<span class="fa-base">${esc(bd)}</span>`; })()}</b></button>${known ? '<span class="fa-known">déjà en contact</span>' : ''}`;
+  return `<button class="from-addr${r && r.mismatch ? ' warn' : ''}" data-copy="${esc(email)}" aria-label="Copier l’adresse ${esc(email)}"><span class="fa-loc">${wb(loc)}</span><wbr><b>@${wb(d || '')}</b></button>${known ? '<span class="fa-known">déjà en contact</span>' : ''}`;
 }
 function wireFromAddr(root) {
   const b = $('.from-addr', root || document); if (!b) return;
