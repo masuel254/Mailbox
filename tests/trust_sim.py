@@ -33,6 +33,9 @@ async def ui():
         ph = {'acc': 'free', 'name': 'jeandupont', 'email': 'alert-648-x@kqhty.fjo', 'to': 'me@aol.com', 'subject': 'IMMEDIATE ACTION REQUIRED: Your Photos & Videos Are at Risk of Permanent Deletion!',
               'auth': 'relais-mailbox; dkim=none; spf=none', 'html': '<a href="https://storage.googleapis.com/x/y.html">Update billing</a>'}
         check(await lv(ph) == 'bad', 'faux mail « photos supprimées » (nom = le tien, .fjo, pas adressé à toi) : rouge')
+        mib = {'acc': 'free', 'name': 'REMI', 'email': 'remi@garage.example', 'known': True, 'auth': 'relais-mailbox; dkim=pass header.d=garage.example; dmarc=pass header.from=garage.example',
+               'html': '<a href="https://mibc-fr-03.mailinblack.com/x?u=garage">www.garage.example</a>'}
+        check(await lv(mib) == 'ok', 'lien réécrit par Mailinblack (filtre d’entreprise) : pas d’alerte')
         free = 'smtp6-g21.free.fr; dkim=pass (2048-bit key; unprotected) header.d=garage.example header.i=@garage.example header.b="abc"; dkim-atps=neutral'
         check(await lv({'acc': 'free', 'name': 'REMI', 'email': 'remi@garage.example', 'auth': free, 'text': 'Bonjour'}) == 'ok', 'en-tête Free avec « (… ; unprotected) » : vert')
         check(await lv({'acc': 'free', 'name': 'REMI', 'email': 'remi@garage.example', 'auth': 'spf=pass', 'text': 'Bonjour'}) != 'bad', 'SPF seul sans domaine : pas rouge')

@@ -44,6 +44,7 @@
 ## Dernières versions
 
 
+- **4.40.3** : fausse alerte corrigée : liens réécrits par les filtres d'entreprise (Mailinblack, Mimecast, Proofpoint, Barracuda, Safe Links…, `LINK_GUARD`) ne comptent plus comme trompeurs ; l'IA ne peut plus mettre en rouge un correspondant connu et vérifié (orange au plus) et reçoit ce contexte.
 - **4.40.2** : adresse de l'expéditeur affichée en entier sous le nom, coupée proprement après les points et tirets (`wb`, `<wbr>`), site en gras.
 - **4.40.1** : anti-arnaque plus fin : nom affiché = celui de Samuel avec une autre adresse (rouge), extension inconnue (`TLD_OK`), nom de site sans voyelles, mail pas adressé à Samuel, liens vers hébergements gratuits (`FREEHOST`, ex. storage.googleapis.com), mots de pression en anglais ; 3 indices orange = rouge ; verdict de l'IA « arnaque » ou « douteux » recolore le bandeau.
 - **4.40.0** : bouton « ✦ Demander l’avis de l’IA » dans le bandeau anti-arnaque (`trustAI`, relais `POST /ai/trust`, verdict sur/douteux/arnaque, raisons, conseil). Envoyé à Groq seulement sur appui. Mails Free : le relais vérifie lui-même DKIM, SPF (IP du premier « Received » de Free) et DMARC avec `mailauth` (`freeAuth`, cache 500, délai 3,5 s, coupé dans les tests par `FREE_AUTH=0`). Adresse de l'expéditeur : le site après le @ toujours visible, « déjà en contact » sur sa propre ligne.

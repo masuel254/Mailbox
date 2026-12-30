@@ -55,6 +55,9 @@ const PRESSURE = /\burgent|immediate action|action required|act now|at risk of|p
 const TLD_OK = new Set('fr com net org eu de be ch lu uk es it nl pt at ie pl se dk no fi cz gr ro hu us ca au nz jp cn in br mx ar ma tn dz sn ci re gp mq yt nc pf io co me tv info biz pro app dev ai cloud online shop store site tech email news live xyz top club page blog paris bzh corsica alsace gouv gov edu int mobi name asia travel immo bank insurance example'.split(' '));
 // hébergements gratuits de fichiers ou de pages, très utilisés pour cacher un faux site
 const FREEHOST = /(^|\.)(storage\.googleapis\.com|firebasestorage\.googleapis\.com|firebaseapp\.com|web\.app|blob\.core\.windows\.net|r2\.dev|pages\.dev|workers\.dev|netlify\.app|vercel\.app|github\.io|glitch\.me|ngrok(-free)?\.app|ngrok\.io|000webhostapp\.com|weebly\.com|wixsite\.com|sites\.google\.com|docs\.google\.com\/forms|forms\.gle|s3\.amazonaws\.com|amazonaws\.com|ipfs\.|dweb\.link|webflow\.io|godaddysites\.com|square\.site|mystrikingly\.com)$/i;
+// services d'envoi et de protection qui réécrivent les liens (normal, pas un piège) :
+// suivis de clics des newsletters, et filtres anti-virus d'entreprise (Mailinblack, Mimecast, Proofpoint, Outlook…)
+const LINK_GUARD = /(sendgrid|mailchimp|mcusercontent|list-manage|sendinblue|brevo|mailjet|mjt\.lu|sparkpost|exacttarget|salesforce|hubspot|awstrack|cmail|createsend|sarbacane|emsecure|safelinks\.protection\.outlook|mailinblack|mimecast|urldefense|proofpoint|pphosted|linkprotect\.cudasvc|barracuda|vadesecure|vadesecure|trendmicro|sophos|protection\.sophos|cisco\.com\/c\/|secure-web\.cisco|fireeye|forcepoint|altospam|mailcontrol|messagelabs|symantec|zscaler|clicktime|avanan|checkpoint|libraesva|hornetsecurity|ironport)/i;
 const domOf = e => String(e || '').toLowerCase().split('@')[1] || '';
 // domaine principal : « mail.notifs.ameli.fr » → « ameli.fr »
 function baseDom(d) {
@@ -137,7 +140,7 @@ function trustCheck(info) {
 
   // 4. liens
   const links = linksOf(info.html, info.text);
-  const fake = links.filter(l => l.shown && baseDom(l.shown) !== baseDom(l.host) && !/^(?:click|links?|email|e|t|track|go|r|redirect|mail)\./.test(l.host) && !/(sendgrid|mailchimp|mcusercontent|list-manage|sendinblue|brevo|mailjet|mjt\.lu|sparkpost|exacttarget|salesforce|hubspot|awstrack|cmail|createsend|sarbacane|emsecure|safelinks\.protection\.outlook)/.test(l.host));
+  const fake = links.filter(l => l.shown && baseDom(l.shown) !== baseDom(l.host) && !/^(?:click|links?|email|e|t|track|go|r|redirect|mail)\./.test(l.host) && !LINK_GUARD.test(l.host));
   const weird = links.filter(l => /^xn--|\.xn--/.test(l.host) || /^\d+\.\d+\.\d+\.\d+$/.test(l.host) || /(bit\.ly|tinyurl|t\.co|is\.gd|cutt\.ly|rb\.gy|shorturl)/.test(l.host));
   if (fake.length) add(au.ok && !mismatch ? 'warn' : 'bad', 'Un lien affiche « ' + fake[0].shown + ' » mais ouvre en réalité ' + fake[0].host);
   if (weird.length) add('warn', 'Lien caché ou raccourci : ' + weird[0].host);
@@ -246,6 +249,7 @@ async function trustAI(btn) {
   const body = String(i.text || (i.html || '').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ')).replace(/\s+/g, ' ').slice(0, 6000);
   const text = ['Nom affiché : ' + (i.name || ''), 'Adresse : ' + (i.email || ''), 'Adresse de réponse : ' + (i.replyTo || 'la même'), 'Samuel lui a déjà écrit : ' + (i.known ? 'oui' : 'non'),
     'Contrôle d’authenticité : ' + (i.auth || 'aucun'), 'Liens vers : ' + (links.join(', ') || 'aucun'), 'Indices de l’appli : ' + r.reasons.map(x => x.t).join(' | '),
+    'À savoir : beaucoup d’entreprises font passer les liens par un filtre de sécurité qui les réécrit (Mailinblack, Mimecast, Proofpoint, Outlook Safe Links, Barracuda…), et les newsletters par un suivi de clics : ce n’est pas suspect en soi.',
     'Objet : ' + (i.subject || ''), 'Texte : ' + body].join('\n');
   btn.disabled = true; btn.textContent = '✦ Analyse en cours…';
   try {
@@ -255,9 +259,11 @@ async function trustAI(btn) {
     out.innerHTML = `<b>IA : ${esc(a.titre || { ok: 'Ça semble sûr', warn: 'Douteux', bad: 'Arnaque probable', unk: 'Avis incertain' }[v])}</b>${(a.raisons || []).length ? '<ul>' + a.raisons.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : ''}${a.conseil ? '<p>' + esc(a.conseil) + '</p>' : ''}`;
     btn.remove();
     const rank = { unk: 0, ok: 1, warn: 2, bad: 3 };
-    if ((v === 'bad' || v === 'warn') && rank[v] > rank[r.level]) {
-      r.level = v; const tb = $('#trust'); tb.classList.remove('ok', 'warn', 'unk'); tb.classList.add(v);
-      $('#trust .tr-ic').textContent = TRUST_ICON[v]; $('#trust .tr-txt b').textContent = TRUST_TITLE[v]; $('#trust .tr-txt span').textContent = 'Avis de l’IA : ' + (a.titre || '');
+    const trusted = r.au && r.au.ok && i.known && !r.reasons.some(x => x.lvl === 'bad');
+    const nv = trusted && v === 'bad' ? 'warn' : v;
+    if ((nv === 'bad' || nv === 'warn') && rank[nv] > rank[r.level]) {
+      const v2 = nv; r.level = v2; const tb = $('#trust'); tb.classList.remove('ok', 'warn', 'unk'); tb.classList.add(v2);
+      $('#trust .tr-ic').textContent = TRUST_ICON[v2]; $('#trust .tr-txt b').textContent = TRUST_TITLE[v2]; $('#trust .tr-txt span').textContent = 'Avis de l’IA : ' + (a.titre || '');
     }
   } catch (e) { btn.disabled = false; btn.textContent = '✦ Demander l’avis de l’IA'; out.textContent = 'IA indisponible : ' + e.message; }
 }
