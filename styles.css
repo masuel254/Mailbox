@@ -1118,3 +1118,11 @@ body.hd-min .sticky-head .home-seg{display:none}
 .chip.fold svg,.chip.unfiled svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .chip.fold{border-color:color-mix(in srgb,var(--ok) 70%,transparent);color:color-mix(in srgb,var(--ok) 55%,var(--text))}
 .chip.unfiled{color:var(--muted);border-color:var(--line2,#3a3d47);cursor:pointer}
+/* 4.41.1 : bandeau vert ou gris en une seule ligne fine (le détail reste au toucher) ; orange et rouge gardent leur explication */
+.trust.ok,.trust.unk{margin:2px 0 10px;border-radius:11px}
+.trust.ok .tr-head,.trust.unk .tr-head{padding:6px 10px;gap:8px}
+.trust.ok .tr-ic,.trust.unk .tr-ic{width:20px;height:20px;font-size:.75rem}
+.trust.ok .tr-txt b,.trust.unk .tr-txt b{font-size:.86rem}
+.trust.ok:not(.open) .tr-txt span,.trust.unk:not(.open) .tr-txt span{display:none}
+.trust.ok .tr-chev,.trust.unk .tr-chev{font-size:1.1rem}
+.trust.ok .tr-more,.trust.unk .tr-more{padding-left:38px}
