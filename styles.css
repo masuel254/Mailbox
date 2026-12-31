@@ -1126,3 +1126,25 @@ body.hd-min .sticky-head .home-seg{display:none}
 .trust.ok:not(.open) .tr-txt span,.trust.unk:not(.open) .tr-txt span{display:none}
 .trust.ok .tr-chev,.trust.unk .tr-chev{font-size:1.1rem}
 .trust.ok .tr-more,.trust.unk .tr-more{padding-left:38px}
+
+/* 4.42 : lecture compacte (choix A) */
+.th-compact .sender-top{gap:10px;padding:0 4px 6px;align-items:flex-start}
+.th-compact .sender-top .avatar{width:36px;height:36px;font-size:.8rem;margin-top:2px}
+.th-compact .from-row{display:flex;align-items:baseline;gap:8px;min-width:0}
+.th-compact .from-row .from{flex:1;min-width:0;font-size:.98rem}
+.th-compact .from-row .date{padding:0;max-width:none;align-self:auto;font-size:.74rem;white-space:nowrap}
+.th-compact .sender-top .from-addr{font-size:.76rem;line-height:1.25;margin:1px 0 0}
+.th-compact .sender-top .fa-known{font-size:.68rem;margin:3px 0 0}
+.th-compact .sender-top .to{font-size:.76rem}
+.th-compact .thread-title{font-size:1.28rem;line-height:1.2;margin:4px 4px 6px}
+.th-compact .thread-chips{margin-bottom:8px;gap:5px;flex-wrap:wrap}
+.chip.chip-btn{cursor:pointer;font:inherit;font-size:.74rem;background:none}
+.chip.tr-pill.ok{border-color:color-mix(in srgb,var(--ok) 60%,transparent);color:var(--ok)}
+.chip.tr-pill.unk{color:var(--muted)}
+.th-compact .trust.ok:not(.open),.th-compact .trust.unk:not(.open){display:none}
+.th-compact .toolbar.icons{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:0 2px 10px}
+.th-compact .toolbar.icons button{min-height:40px;height:40px;padding:0;font-size:0;border-radius:12px;gap:0}
+.th-compact .toolbar.icons button svg{width:20px;height:20px}
+.th-compact .toolbar.icons .tb-ai{font-size:.82rem;font-weight:700;color:var(--accent)}
+.th-compact .toolbar.icons #t-wait.on{color:var(--accent)}
+.th-compact .toolbar.icons .tb-ai{flex-direction:row;gap:3px}

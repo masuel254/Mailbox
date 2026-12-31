@@ -17,7 +17,7 @@ async def main():
         # Réponse IA depuis un mail Free : l'écran Répondre s'ouvre avec le panneau IA déplié
         it = await pg.evaluate("(({folder, uid}) => ({folder, uid}))(state.lists[state.current].items.find(i => i.acc === 'free'))")
         await pg.goto('http://localhost:8765/#/free/' + it['folder'] + '/' + str(it['uid'])); await pg.wait_for_timeout(2000)
-        await pg.click('#ai-rep'); await pg.wait_for_timeout(1200)
+        await pg.click('#t-ai'); await pg.wait_for_timeout(400); await pg.click('#sheet [data-ai="ai-rep"]'); await pg.wait_for_timeout(1200)
         check('#/compose' in pg.url and await pg.evaluate("$('#c-aibox').classList.contains('op')"), 'Réponse IA ouvre Répondre avec le panneau IA')
         await pg.click('[data-chip="Accepter"]'); await pg.fill('#ai-int', 'pas avant 10 h')
         await pg.click('#ai-go'); await pg.wait_for_timeout(2000)

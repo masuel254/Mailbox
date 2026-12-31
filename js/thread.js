@@ -42,6 +42,44 @@ function keepSheet(email, name) {
   });
 }
 const blockedCacheReset = () => { try { LS.del('blockedTargets'); } catch (e) {} };
+/* 4.42 (choix A) : lecture compacte, le corps du mail remonte.
+   En-tête sur 2 lignes, « Vérifié » et « Se désabonner » en pastilles, une seule ligne d'icônes,
+   « ✦ IA » regroupe Résumer / Réponse IA / Traduire, « Tous les échanges » passe dans ⋯ Plus. */
+function compactThread(v) {
+  if (!v) return;
+  v.classList.add('th-compact');
+  // nom et date sur la même ligne ; « à moi » seul n'apporte rien
+  const st = $('.sender-top', v);
+  if (st) {
+    const meta = $('.meta', st), from = $('.from', st), date = $('.date', st);
+    if (meta && from && date) { const row = document.createElement('span'); row.className = 'from-row'; meta.insertBefore(row, from); row.append(from, date); }
+    const to = $('.to', st); if (to && /^à\s*moi$/i.test(to.textContent.trim())) to.hidden = true;
+  }
+  const chips = $('.thread-chips', v);
+  // Se désabonner : pastille dans la ligne des étiquettes
+  const ub = $('.unsub-bar:not(.keep-bar)', v), un = ub && $('#t-unsub', ub);
+  if (chips && un) { un.className = 'chip chip-btn'; un.textContent = 'Se désabonner'; chips.append(un); ub.remove(); }
+  // Tous les échanges : dans ⋯ Plus
+  const cb = $('.contact-bar', v), more = $('#tb-more', v);
+  if (cb && more) { const b = document.createElement('button'); b.id = 't-conv'; b.className = 'am-wide'; b.innerHTML = ICON.search + 'Tous les échanges avec ' + esc(($('b', cb) || {}).textContent || ''); const href = cb.getAttribute('href'); b.onclick = () => { location.hash = href; }; more.prepend(b); cb.remove(); }
+  // actions : icônes seules, et un bouton IA qui ouvre Résumer / Réponse IA / Traduire
+  const tb = $('.toolbar:not(.tb-more)', v), ai = $('.ai-tools', v);
+  if (tb) {
+    $$('button', tb).forEach(b => { if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', b.textContent.trim()); b.title = b.getAttribute('aria-label'); });
+    tb.classList.add('icons');
+    if (ai) {
+      ai.hidden = true;
+      const b = document.createElement('button'); b.id = 't-ai'; b.className = 'tb-ai'; b.setAttribute('aria-label', 'Outils IA : résumer, répondre, traduire'); b.innerHTML = '<span aria-hidden="true">✦</span> IA';
+      b.onclick = () => {
+        const btns = $$('button', ai).filter(x => !x.hidden);
+        openSheet(`<span class="grip"></span><h2 class="am-t">✦ IA</h2><div class="amenu">${btns.map(x => `<button class="btn" data-ai="${x.id}">${x.innerHTML}</button>`).join('')}</div>`);
+        $$('#sheet [data-ai]').forEach(x => x.onclick = () => { const id = x.dataset.ai; closeSheet(); setTimeout(() => { const t = document.getElementById(id); if (t) t.click(); const o = $('#ai-out'); if (o) o.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 0); });
+      };
+      tb.insertBefore(b, $('#t-more', tb));
+    }
+  }
+  syncTrustPill();
+}
 async function renderThread(id) {
   const v = $('#view');
   v.innerHTML = `<div class="top"><a class="back" href="#" id="back">${ICON.back}Retour</a></div><div class="loading">Ouverture…</div>`;
@@ -105,7 +143,7 @@ async function renderThread(id) {
       <button class="btn" id="r-fwd">Transférer</button>
     </div>`;
   $('#back').onclick = e => { e.preventDefault(); goBack(); };
-  afterTrust(trust);
+  afterTrust(trust); compactThread(v);
   const box = $('#msgs');
   // le plus récent en haut (ouvert), les plus anciens en dessous
   msgs.slice().reverse().forEach((m, i) => box.appendChild(messageEl(m, i === 0 || (m.labelIds || []).includes('UNREAD'))));
@@ -198,7 +236,7 @@ async function renderFree(folder, uid) {
       <button class="btn" id="r-fwd">Transférer</button>
     </div>`;
   $('#back').onclick = e => { e.preventDefault(); goBack(); };
-  afterTrust(trust);
+  afterTrust(trust); compactThread(v);
   const att = a => a.data ? Promise.resolve(a.data) : cachedFetch('fatt:' + folder + ':' + uid + ':' + a.idx, () => rapi('/free/attachment?' + new URLSearchParams({ folder, uid, idx: a.idx })).then(r => r.data), 'att').then(d => { a.data = d; return d; });
   renderBody(null, $('#msgs .content'), { acc: { html: fixMojibake(m.html), text: fixMojibake(m.text), att: m.attachments || [] }, att, src: { acc: 'free', folder, uid }, ctx: { date: m.date, hints: [isTrashFolder(folder) || /^inbox$/i.test(folder) ? '' : String(folder).split(/[/.]/).pop()].filter(Boolean) } });
   const move = async (to, label) => { hideGone([id]); patchCached(id, () => null); goBack(); toast(label); try { await rapi('/free/move', { method: 'POST', body: { folder, uids: [uid], to } }); badgeNow(0); } catch (e) { if (isNetErr(e)) queueAction({ t: 'act', ids: [id], kind: to === 'TRASH' ? 'trash' : 'archive' }); else { gone.delete(id); toast('Free : ' + e.message); refreshVisibleList(); } } };

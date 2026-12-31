@@ -193,10 +193,23 @@ function trustBanner(r) {
       <span class="tr-chev" aria-hidden="true">›</span></button>
     <div class="tr-more" id="tr-more" hidden><ul>${r.reasons.map(x => `<li class="${x.lvl}"><span aria-hidden="true">${x.lvl === 'ok' ? '✓' : x.lvl === 'bad' ? '✕' : x.lvl === 'unk' ? '?' : '!'}</span>${esc(x.t)}</li>`).join('') || '<li class="unk"><span aria-hidden="true">?</span>Rien à signaler, mais rien de confirmé non plus</li>'}</ul>${tips}<button class="btn tr-ai" id="tr-ai">✦ Demander l’avis de l’IA</button><div class="tr-aiout" id="tr-aiout" aria-live="polite"></div>${r.info && r.info.auth ? `<details class="tr-raw"><summary>Détail technique</summary><code>${esc(String(r.info.auth).slice(0, 600))}</code></details>` : ''}</div></div>`;
 }
+/* lecture compacte : vert ou gris = petite pastille dans la ligne des étiquettes (le bandeau s'ouvre au toucher) */
+function syncTrustPill() {
+  const v = $('.th-compact'), t = $('#trust'), chips = v && $('.thread-chips', v); if (!chips) return;
+  let p = $('#tr-pill', chips);
+  const lvl = t && ['ok', 'unk'].find(c => t.classList.contains(c));
+  if (!lvl) { if (p) p.remove(); return; }
+  if (!p) { p = document.createElement('button'); p.id = 'tr-pill'; chips.insertBefore(p, $('.chip-btn', chips)); }
+  p.className = 'chip chip-btn tr-pill ' + lvl;
+  p.innerHTML = lvl === 'ok' ? '✓ Vérifié' : '? Non vérifiable';
+  p.setAttribute('aria-expanded', t.classList.contains('open'));
+  p.onclick = () => { const h = $('#trust .tr-head'); if (h) h.click(); p.setAttribute('aria-expanded', $('#trust').classList.contains('open')); };
+}
 function wireTrust(root) {
   const b = $('#trust .tr-head', root || document); if (!b) return;
   const ai = $('#tr-ai'); if (ai) ai.onclick = () => trustAI(ai);
   b.onclick = () => { const m = $('#tr-more'), o = m.hidden; m.hidden = !o; b.setAttribute('aria-expanded', o); $('#trust').classList.toggle('open', o); };
+  syncTrustPill();
 }
 
 /* Adresse de l'expéditeur sous son nom : domaine en gras, en orange s'il ne colle pas */
@@ -263,7 +276,7 @@ async function trustAI(btn) {
     const nv = trusted && v === 'bad' ? 'warn' : v;
     if ((nv === 'bad' || nv === 'warn') && rank[nv] > rank[r.level]) {
       const v2 = nv; r.level = v2; const tb = $('#trust'); tb.classList.remove('ok', 'warn', 'unk'); tb.classList.add(v2);
-      $('#trust .tr-ic').textContent = TRUST_ICON[v2]; $('#trust .tr-txt b').textContent = TRUST_TITLE[v2]; $('#trust .tr-txt span').textContent = 'Avis de l’IA : ' + (a.titre || '');
+      syncTrustPill(); $('#trust .tr-ic').textContent = TRUST_ICON[v2]; $('#trust .tr-txt b').textContent = TRUST_TITLE[v2]; $('#trust .tr-txt span').textContent = 'Avis de l’IA : ' + (a.titre || '');
     }
   } catch (e) { btn.disabled = false; btn.textContent = '✦ Demander l’avis de l’IA'; out.textContent = 'IA indisponible : ' + e.message; }
 }
